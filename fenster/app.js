@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Jarvis-Fenster: spricht nur mit dem eigenen Kanal (gleiche Herkunft, Token im Kopf).
-import { Orb } from "./orb.js";
+import { Orb, Meer } from "./orb.js";
 import { Verlauf } from "./verlauf.js";
 import { Seite, titelAus } from "./seite.js";
 import { Vorleser, Ohr } from "./sprache.js";
@@ -18,6 +18,7 @@ const MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 
 const token = holeToken();
 const orb = new Orb($("orb"));
+const meer = new Meer($("meer"), $("orb"));
 const freigaben = new Map(); // request_id -> { karte, werkzeug }
 const bekannt = new Set(); // ids schon gezeigter Nachrichten und Antworten
 let zustand = "";
@@ -95,6 +96,7 @@ function setzeZustand() {
   if (z !== zustand) {
     zustand = z;
     orb.setzen(z);
+    meer.setzen(z);
     document.body.dataset.zustand = z;
   }
   zeigeStatus();
