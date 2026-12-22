@@ -21,8 +21,8 @@ Das Projekt ist komplett Open Source (GPL-3.0, wie One Humanity OS). Claude Code
 |---|---|---|
 | Gehirn | Claude Code mit dem eigenen Abo | 0.1 |
 | Kanal | eigener Channel: Nachrichten rein, Antworten raus, Freigaben ins Fenster | 0.1 |
-| Gesicht | Vollbild-Fenster mit Animation (wartet, hört zu, denkt, spricht, braucht dich), Sprechblasen und eine Seite für Ausführliches | 0.2 |
-| Ohren und Mund | auf dem Gerät: Spracherkennung und Stimmen über Chrome, später vielleicht Whisper und eine eigene Stimme | 0.2 |
+| Gesicht | Vollbild-Fenster mit Cyber-Gehirn (wartet, hört zu, denkt, spricht, braucht dich), Sprechblasen und eine Seite für Ausführliches | 0.2 |
+| Ohren und Mund | auf dem Gerät: Spracherkennung, Wachwort „Hey Jarvis“ und Stimmen über Chrome, später vielleicht Whisper und eine eigene Stimme | 0.2 |
 | Kern | Vorgänge (Sitzung plus Ordner), Bestätigung vor Aktionen nach außen | später |
 | Hände | Werkzeuge von Claude Code, MCP-Server, Befehle wie `lp` | später |
 
@@ -57,8 +57,15 @@ Das Projekt ist komplett Open Source (GPL-3.0, wie One Humanity OS). Claude Code
 - Vorlesen mit Wort-Markierung, unterbrechbar per Mikrofon-Taste oder Esc. Anzeige, wie lange Claude schon nachdenkt.
 - Fertig, wenn der Nutzer am Mac per Sprache fragt, die Antwort hört und eine Freigabe erteilt.
 
+## Schritt 0.3: Cyber-Gehirn, Schwarz-Weiß, Wachwort (vom Nutzer gewünscht am 22.12.2026)
+
+- Animation als holografisches Gehirn mit Windungen, Nervennetz und Signalen, darunter ein Meer im Tiefsee-Stil (WebGL), Oberfläche im Unterwasser-Cyberpunk-Stil. Läuft mit höchstens 60 Bildern pro Sekunde, in Ruhe mit 30.
+- Schwarz-Weiß-Version per Taste, die Wahl bleibt gespeichert.
+- Wachwort „Hey Jarvis“: dauerhafte Spracherkennung auf dem Gerät, nur nach Einschalten. Was nach dem Weckruf kommt, geht als Nachricht raus. Freigaben gehen weiterhin nur per Klick.
+- Geprüft im eingebauten Browser mit nachgestellter Spracherkennung. Mit echtem Mikrofon noch nicht getestet.
+
 ## Danach (Ideen, nicht beschlossen)
 
 - Zwei Vorgänge nebeneinander. Whisper, falls Chromes Erkennung auf dem Gerät nicht reicht.
 - Gerät: Debian 13 minimal, startet direkt in Jarvis, Claude Code aus Anthropics apt-Quelle, Basis aus One Humanity OS.
-- Vor einer Veröffentlichung ein eigener Name statt „Jarvis“ (Figur aus Iron Man). „Claude Code“ darf nicht im Namen stehen.
+- Für ein Gerät ein eigener Name statt „Jarvis“ (Figur aus Iron Man), dann mit eigenem Wachwort. „Claude Code“ darf nicht im Namen stehen.

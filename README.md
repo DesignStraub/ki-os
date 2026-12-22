@@ -2,7 +2,9 @@
 
 Eine Sprach-Oberfläche für [Claude Code](https://code.claude.com), Arbeitstitel „Jarvis“: ein Vollbild-Fenster mit Animation, in dem man mit Claude spricht oder tippt. Claude Code bleibt unverändert. Jarvis hängt sich als [Kanal](https://code.claude.com/docs/en/channels-reference) an (Channels sind eine Research Preview).
 
-Stand: 0.2 in Arbeit. Konzept: [KONZEPT.md](KONZEPT.md).
+Stand: 0.3. Konzept: [KONZEPT.md](KONZEPT.md).
+
+![Jarvis im Vollbild: links das Cyber-Gehirn und das Gespräch, rechts eine Seite mit Ausführlichem, unten das Eingabefeld](docs/jarvis-farbe.jpg)
 
 ## Voraussetzungen
 
@@ -28,18 +30,23 @@ Danach öffnet sich Jarvis im Vollbild, als eigenes Chrome-Fenster mit eigenem P
 ## Bedienen
 
 - **Sprechen:** Mikrofon-Taste antippen und sprechen. Nach einer Pause schickt Jarvis ab; nochmal tippen schickt sofort ab, Esc verwirft.
+- **„Hey Jarvis“:** Die Funkwellen-Taste oben schaltet das Wachwort ein. Dann hört Jarvis mit und reagiert auf „Hey Jarvis, …“: Der Rest des Satzes geht als Nachricht raus. Sagst du nur „Hey Jarvis“, wartet Jarvis auf den nächsten Satz. Der Weckruf unterbricht auch das Vorlesen. Esc verwirft.
 - **Tippen:** Enter sendet, Shift+Enter macht eine neue Zeile.
 - **Antworten:** Jarvis liest kurz vor und markiert das gesprochene Wort. Danach klappt die Blase ein; ein Klick öffnet sie wieder. „Vorlesen“ liest noch einmal.
 - **Ausführliches** (Listen, Code, Dokumente) erscheint als eigene Seite neben dem Gespräch und wird nicht vorgelesen. Kopieren und Speichern (als Markdown) oben rechts, mehrere Dokumente als Reiter.
 - **Freigaben** kommen als Karte mit Erlauben und Ablehnen. Die Entscheidung trifft immer der Nutzer.
-- **Esc** bricht der Reihe nach ab: Zuhören, Vorlesen, Rückfrage, Dokument.
-- Lautsprecher-Taste oben: Vorlesen aus oder an. Vollbild verlassen: ⌃⌘F.
+- **Esc** bricht der Reihe nach ab: Zuhören, Weckruf, Vorlesen, Rückfrage, Dokument.
+- Tasten oben: Wachwort, Schwarz-Weiß oder Farbe, Vorlesen aus oder an, Vollbild. Vollbild verlassen: ⌃⌘F.
+
+![Dieselbe Ansicht in Schwarz-Weiß](docs/jarvis-sw.jpg)
 
 ## Spracheingabe und Vorlesen
 
 Beides läuft nur auf dem Gerät: Die Spracherkennung nutzt Chromes Erkennung auf dem Rechner (`processLocally`), vorgelesen wird nur mit Stimmen des Systems. Weder Ton noch Text gehen dafür an einen Server.
 
 Beim ersten Mal fragt Jarvis, ob Chrome das Sprachpaket herunterladen darf (einmalig). macOS und Chrome fragen außerdem einmal nach dem Mikrofon.
+
+Das Wachwort ist von Haus aus aus. Eingeschaltet hört Jarvis dauerhaft mit, solange das Fenster offen ist; Chrome zeigt dann die Mikrofon-Anzeige. Erkannt wird auch dabei nur auf dem Gerät. Die Erkennung kennt den Namen nicht immer, deshalb zählen auch ähnliche Schreibweisen und „Jarvis“ allein am Satzanfang.
 
 ## Einstellungen
 
