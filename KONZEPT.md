@@ -64,7 +64,18 @@ Das Projekt ist komplett Open Source (GPL-3.0, wie One Humanity OS). Claude Code
 - Wachwort „Hey Jarvis“: dauerhafte Spracherkennung auf dem Gerät, nur nach Einschalten. Was nach dem Weckruf kommt, geht als Nachricht raus. Freigaben gehen weiterhin nur per Klick.
 - Geprüft im eingebauten Browser mit nachgestellter Spracherkennung. Mit echtem Mikrofon noch nicht getestet.
 
+## Schritt 0.3.1: Ruhiger, Gehirn von der Seite (vom Nutzer gewünscht am 22.12.2026)
+
+- Das Gehirn zeigt sich von der Seite (Stirn, Schläfenlappen, Kleinhirn, Hirnstamm, Furchen dazwischen) und schwenkt nur sanft hin und her, statt sich ganz zu drehen. Von vorn sah es aus wie zwei runde Hälften.
+- Keine runden Grafiken mehr: Ringe, Blasen und Sonar sind weg. Darunter liegen Leiterbahnen mit Knicken von 45 Grad; beim Zuhören fließen Daten hinein, beim Sprechen hinaus. Der Scan ist ein gerader Strahl. Knöpfe und Lämpchen sind eckig.
+- Alles gemächlicher: ein Schwenk dauert gut eine Minute, weniger Signale, Scan seltener, das Meer fließt langsamer, kein Flackern mehr beim Wechsel des Zustands.
+- Ein doppeltes „Hey Jarvis“ geht nicht mehr als Nachricht raus.
+- Geprüft mit Bildern aus einem unsichtbaren Chrome; die Zeichenzeit pro Bild ist wie vorher. Im echten Fenster des Nutzers noch nicht gesehen.
+
 ## Danach (Ideen, nicht beschlossen)
+
+- Gehirn als Karte statt Chatverlauf: Jedes Projekt bekommt einen Bereich im Gehirn, Gespräche landen dort als Einträge, man zoomt hinein. Am Anfang einmal die Projektordner sichten (Wunsch vom 22.12.2026, Konzept noch offen).
+- Ausdrucksstärkere Stimme: ein Sprachmodell auf dem Gerät oder ein Dienst im Netz. Ein Dienst hieße, dass Text den Rechner verlässt; das entscheidet der Nutzer (Wunsch vom 22.12.2026).
 
 - Zwei Vorgänge nebeneinander. Whisper, falls Chromes Erkennung auf dem Gerät nicht reicht.
 - Gerät: Debian 13 minimal, startet direkt in Jarvis, Claude Code aus Anthropics apt-Quelle, Basis aus One Humanity OS.
