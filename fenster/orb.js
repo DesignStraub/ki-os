@@ -7,15 +7,20 @@
 const TAU = Math.PI * 2;
 const KAMERA = 4; // Abstand der Kamera in Gehirn-Einheiten
 
-// Je Zustand: Farben (RGB), Drehung (rad/s), Signale pro Sekunde, Tempo der Signale,
-// Sonar beim Zuhören, Schwingung beim Sprechen, Störung bei Freigaben, Helligkeit und
-// Aktivität (fürs Meer und die Scan-Frequenz).
+// Das Gehirn schaut nach rechts und zeigt sich schräg von vorn. Es schwenkt nur sanft hin
+// und her; ganz von vorn oder von hinten sähe man bloß zwei runde Hälften.
+const BLICK = Math.PI / 2 - 0.12;
+const SCHWENK = 0.2;
+
+// Je Zustand: Farben (RGB), Tempo des Schwenks, Signale pro Sekunde, Tempo der Signale,
+// Daten in den Leitungen (rein beim Zuhören, raus beim Sprechen), Störung bei Freigaben,
+// Helligkeit und Aktivität (fürs Meer und die Scan-Frequenz). Alles bewusst gemächlich.
 const ZUSTAENDE = {
-  wartet: { haupt: [34, 229, 255], neben: [126, 92, 255], drehung: 0.13, signale: 0.9, tempo: 1.2, sonar: 0, welle: 0, stoerung: 0, hell: 0.75, aktiv: 0 },
-  hoert: { haupt: [80, 255, 228], neben: [34, 229, 255], drehung: 0.18, signale: 3, tempo: 1.7, sonar: 1, welle: 0, stoerung: 0, hell: 0.95, aktiv: 0.5 },
-  denkt: { haupt: [168, 104, 255], neben: [255, 46, 214], drehung: 0.38, signale: 12, tempo: 2.8, sonar: 0, welle: 0, stoerung: 0, hell: 1, aktiv: 1 },
-  spricht: { haupt: [40, 226, 255], neben: [255, 46, 214], drehung: 0.22, signale: 4, tempo: 2.2, sonar: 0, welle: 1, stoerung: 0, hell: 1, aktiv: 0.6 },
-  braucht: { haupt: [255, 178, 36], neben: [255, 60, 96], drehung: 0.08, signale: 2, tempo: 1.5, sonar: 0, welle: 0, stoerung: 1, hell: 0.95, aktiv: 0.7 },
+  wartet: { haupt: [34, 229, 255], neben: [126, 92, 255], schwenk: 1, signale: 0.45, tempo: 0.7, rein: 0, raus: 0, stoerung: 0, hell: 0.75, aktiv: 0 },
+  hoert: { haupt: [80, 255, 228], neben: [34, 229, 255], schwenk: 1, signale: 1.2, tempo: 0.95, rein: 1, raus: 0, stoerung: 0, hell: 0.95, aktiv: 0.5 },
+  denkt: { haupt: [168, 104, 255], neben: [255, 46, 214], schwenk: 1.6, signale: 4.5, tempo: 1.35, rein: 0.2, raus: 0.2, stoerung: 0, hell: 1, aktiv: 1 },
+  spricht: { haupt: [40, 226, 255], neben: [255, 46, 214], schwenk: 1.2, signale: 2, tempo: 1.1, rein: 0, raus: 1, stoerung: 0, hell: 1, aktiv: 0.6 },
+  braucht: { haupt: [255, 178, 36], neben: [255, 60, 96], schwenk: 0.6, signale: 0.9, tempo: 0.85, rein: 0, raus: 0, stoerung: 1, hell: 0.95, aktiv: 0.7 },
 };
 
 // Schwarz-Weiß: dieselben Zustände in Weiß und Grau; sie unterscheiden sich dann
@@ -62,14 +67,28 @@ function zufall(saat) {
 // --- Das Gehirn als Netz -------------------------------------------------------------
 
 // Form aus Ellipsoiden: Mitte (x, y, z) und Halbachsen. x nach rechts, y nach oben, z nach vorn.
+// Von der Seite gesehen: runde Stirn vorn, darunter der Schläfenlappen, hinten unten das
+// Kleinhirn, in der Mitte nach unten der Hirnstamm.
 const FORM = [
-  [-0.35, 0.08, 0, 0.34, 0.47, 0.82], // Großhirn links
-  [0.35, 0.08, 0, 0.34, 0.47, 0.82], // Großhirn rechts
-  [-0.42, -0.2, 0.12, 0.24, 0.2, 0.42], // Schläfenlappen
-  [0.42, -0.2, 0.12, 0.24, 0.2, 0.42],
-  [-0.18, -0.33, -0.52, 0.22, 0.16, 0.22], // Kleinhirn
-  [0.18, -0.33, -0.52, 0.22, 0.16, 0.22],
+  [-0.34, 0.15, -0.06, 0.34, 0.45, 0.8], // Großhirn links
+  [0.34, 0.15, -0.06, 0.34, 0.45, 0.8], // Großhirn rechts
+  [-0.33, 0.12, 0.34, 0.32, 0.36, 0.5], // Stirnlappen
+  [0.33, 0.12, 0.34, 0.32, 0.36, 0.5],
+  [-0.31, 0, -0.5, 0.29, 0.34, 0.4], // Hinterhauptlappen, hängt über das Kleinhirn
+  [0.31, 0, -0.5, 0.29, 0.34, 0.4],
+  [-0.43, -0.32, 0.1, 0.21, 0.19, 0.42], // Schläfenlappen
+  [0.43, -0.32, 0.1, 0.21, 0.19, 0.42],
+  [-0.2, -0.42, -0.52, 0.23, 0.16, 0.26], // Kleinhirn
+  [0.2, -0.42, -0.52, 0.23, 0.16, 0.26],
 ];
+const SCHLAEFE = 6; // ab diesem Eintrag in FORM
+const KLEINHIRN = 8;
+const DICHTE = [1300, 1300, 480, 480, 420, 420, 380, 380, 220, 220]; // Striche je Ellipsoid
+const lappen = (nr) => (nr >= KLEINHIRN ? 2 : nr >= SCHLAEFE ? 1 : 0);
+const STRICH = 0.05; // mittlere Länge eines Strichs
+
+// Hirnstamm: eine Säule unter der Mitte, leicht nach hinten geneigt (t = 0 oben, 1 unten)
+const stammPunkt = (t) => [0, -0.27 - 0.53 * t, -0.19 - 0.14 * t];
 
 // 3D-Wertrauschen (für die Hirnwindungen)
 function hash3(i, j, k) {
@@ -110,8 +129,16 @@ function verdeckt(x, y, z, nr) {
   return false;
 }
 
-const DICHTE = [1500, 1500, 340, 340, 380, 380]; // Striche je Ellipsoid aus FORM
-const STRICH = 0.05; // mittlere Länge eines Strichs
+// Furchen, an denen man ein Gehirn erkennt: zwischen Großhirn, Schläfenlappen und Kleinhirn
+// (seitliche Furche) und quer über den Scheitel (Zentralfurche). Dort bleibt ein Spalt.
+function furche(x, y, z, nr) {
+  for (let i = 0; i < FORM.length; i++) {
+    if (lappen(i) === lappen(nr)) continue;
+    const e = FORM[i];
+    if (((x - e[0]) / e[3]) ** 2 + ((y - e[1]) / e[4]) ** 2 + ((z - e[2]) / e[5]) ** 2 < 1.2) return true;
+  }
+  return lappen(nr) === 0 && y > -0.05 && Math.abs(z - (0.16 - 0.22 * y) - 0.03 * Math.sin(y * 14)) < 0.022;
+}
 
 function baueGehirn() {
   const zz = zufall(20261222);
@@ -120,8 +147,8 @@ function baueGehirn() {
   const d = 0.004;
   // Oberfläche: kurze Striche entlang der Faltenlinien, sie fügen sich zu Windungen
   FORM.forEach((e, nr) => {
-    const kleinhirn = nr >= 4;
-    const band = kleinhirn ? 0.3 : 0.12;
+    const kleinhirn = nr >= KLEINHIRN;
+    const band = kleinhirn ? 0.16 : 0.12;
     const w = (x, y, z) => windung(x, y, z, kleinhirn);
     for (let n = 0, versuch = 0; n < DICHTE[nr] && versuch < DICHTE[nr] * 40; versuch++) {
       const u = zz() * 2 - 1;
@@ -131,7 +158,7 @@ function baueGehirn() {
       let y = e[1] + e[4] * u;
       let z = e[2] + e[5] * r * Math.sin(winkel);
       if (Math.abs(x) < 0.03 && y > -0.3) continue; // Spalt zwischen den Hälften
-      if (verdeckt(x, y, z, nr)) continue;
+      if (verdeckt(x, y, z, nr) || furche(x, y, z, nr)) continue;
       const f = w(x, y, z);
       if (Math.abs(f) > band) continue;
       // Normale der Oberfläche und Gefälle des Musters entlang der Oberfläche
@@ -165,15 +192,19 @@ function baueGehirn() {
       s.push(x - tx, y - ty, z - tz, x + tx, y + ty, z + tz);
       n++;
     }
-    if (nr === 3) grosshirn = s.length;
+    if (nr === KLEINHIRN - 1) grosshirn = s.length;
   });
-  // Hirnstamm: Ringe aus Strichen
-  for (let i = 0; i < 9; i++) {
-    const y = -0.32 - i * 0.065;
-    for (let j = 0; j < 16; j++) {
-      const a0 = ((j + 0.12) / 16) * TAU;
-      const a1 = ((j + 0.88) / 16) * TAU;
-      s.push(Math.cos(a0) * 0.075, y, -0.27 + Math.sin(a0) * 0.075, Math.cos(a1) * 0.075, y, -0.27 + Math.sin(a1) * 0.075);
+  // Hirnstamm: Fasern der Länge nach
+  for (let j = 0; j < 14; j++) {
+    const a = (j / 14) * TAU + 0.2;
+    for (let i = 0; i < 6; i++) {
+      const t0 = (i + 0.08) / 6;
+      const t1 = (i + 0.9) / 6;
+      const r0 = 0.085 - 0.025 * t0;
+      const r1 = 0.085 - 0.025 * t1;
+      const p0 = stammPunkt(t0);
+      const p1 = stammPunkt(t1);
+      s.push(Math.cos(a) * r0, p0[1], p0[2] + Math.sin(a) * r0, Math.cos(a) * r1, p1[1], p1[2] + Math.sin(a) * r1);
     }
   }
 
@@ -183,7 +214,10 @@ function baueGehirn() {
     knoten.push({ x: (s[i] + s[i + 3]) / 2, y: (s[i + 1] + s[i + 4]) / 2, z: (s[i + 2] + s[i + 5]) / 2, e: 0, kanten: [] });
   }
   const stamm = knoten.length;
-  for (let i = 0; i < 6; i++) knoten.push({ x: 0, y: -0.3 - i * 0.11, z: -0.27, e: 0, kanten: [] });
+  for (let i = 0; i < 6; i++) {
+    const p = stammPunkt(0.02 + 0.19 * i);
+    knoten.push({ x: p[0], y: p[1], z: p[2], e: 0, kanten: [] });
+  }
 
   const kanten = [];
   const schon = new Set();
@@ -242,18 +276,48 @@ function baueGehirn() {
   return { striche: new Float32Array(s), naechster, knoten, kanten, laenge, stamm };
 }
 
+// Nervenzelle als kleine Raute mit Schein: eckig wie ein Bauteil, nicht rund wie eine Perle.
 function leuchtpunkt(farbe) {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const x = c.getContext("2d");
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, "rgba(255,255,255,1)");
-  g.addColorStop(0.16, rgba(farbe, 0.95));
-  g.addColorStop(0.42, rgba(farbe, 0.22));
+  g.addColorStop(0, rgba(farbe, 0.5));
+  g.addColorStop(0.3, rgba(farbe, 0.14));
   g.addColorStop(1, rgba(farbe, 0));
   x.fillStyle = g;
   x.fillRect(0, 0, 64, 64);
+  const raute = (r, stil) => {
+    x.beginPath();
+    x.moveTo(32, 32 - r);
+    x.lineTo(32 + r, 32);
+    x.lineTo(32, 32 + r);
+    x.lineTo(32 - r, 32);
+    x.closePath();
+    x.fillStyle = stil;
+    x.fill();
+  };
+  raute(11, rgba(farbe, 0.95));
+  raute(5, "rgba(255,255,255,1)");
   return c;
+}
+
+// Punkt auf einem Streckenzug [x0, y0, x1, y1, …] bei Anteil f der Länge
+function aufStrecke(z, f, aus) {
+  let gesamt = 0;
+  for (let i = 2; i < z.length; i += 2) gesamt += Math.hypot(z[i] - z[i - 2], z[i + 1] - z[i - 1]);
+  let rest = klemme(f, 0, 1) * gesamt;
+  for (let i = 2; i < z.length; i += 2) {
+    const l = Math.hypot(z[i] - z[i - 2], z[i + 1] - z[i - 1]);
+    if (rest <= l || i === z.length - 2) {
+      const t = l > 0 ? Math.min(1, rest / l) : 0;
+      aus[0] = z[i - 2] + (z[i] - z[i - 2]) * t;
+      aus[1] = z[i - 1] + (z[i + 1] - z[i - 1]) * t;
+      return aus;
+    }
+    rest -= l;
+  }
+  return aus;
 }
 
 export class Orb {
@@ -270,20 +334,25 @@ export class Orb {
     this.py = new Float32Array(n);
     this.pt = new Float32Array(n); // Tiefe: 0 hinten, 1 vorn
     this.signale = [];
-    this.blasen = [];
+    this.daten = []; // Datenpakete in den Leitungen
+    this.bahnen = null;
+    this.bahnLaenge = [1, 1, 0.4, 0.4];
     this.saat = 0;
-    this.blasenSaat = 0;
+    this.datenSaat = 0;
     this.zeit = 0;
-    this.dreh = 0.6;
-    this.neigung = 0.32;
+    this.phase = 0;
+    this.dreh = BLICK;
+    this.neigung = 0.3;
     this.puls = 0;
-    this.scanUhr = 0;
+    this.scanUhr = 5; // der erste Scan kommt bald nach dem Start
     this.scanY = null;
-    this.stoerungBis = 0;
+    this.scanStrecke = null;
+    this.scanX = null;
     this.farbSchluessel = "";
     this.laeuft = false;
     this.ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.puffer = document.createElement("canvas");
+    this.ort = [0, 0];
     new ResizeObserver(() => this.groesse()).observe(canvas);
     this.groesse();
     document.addEventListener("visibilitychange", () => this.starte());
@@ -292,7 +361,6 @@ export class Orb {
 
   setzen(name) {
     if (!ZUSTAENDE[name]) name = "wartet";
-    if (name !== this.name && !this.ruhig) this.stoerungBis = this.zeit + 0.14; // kurzes Flackern beim Wechsel
     this.name = name;
     this.ziel = palette(this.sw)[name];
   }
@@ -304,9 +372,12 @@ export class Orb {
     if (sofort) this.ist = kopie(this.ziel);
   }
 
+  // Anstoß von außen (Wort gesprochen, Text erkannt, Antwort da): ein paar Signale und
+  // manchmal ein Datenpaket, beim Sprechen hinaus, sonst hinein.
   stoss(staerke = 1) {
-    this.puls = Math.min(1.5, this.puls + 0.35 * staerke);
-    for (let i = 0; i < Math.ceil(staerke * 3); i++) this.feuere(this.zufallsKnoten(), 3, -1);
+    this.puls = Math.min(1.2, this.puls + 0.25 * staerke);
+    for (let i = 0; i < Math.ceil(staerke * 2); i++) this.feuere(this.zufallsKnoten(), 2, -1);
+    if (Math.random() < 0.3 + 0.4 * staerke) this.sende(this.name !== "spricht");
   }
 
   groesse() {
@@ -351,17 +422,18 @@ export class Orb {
 
   schritt(dt) {
     const ist = this.ist;
-    naehere(ist, this.ziel, 1 - Math.exp(-dt * 3));
+    naehere(ist, this.ziel, 1 - Math.exp(-dt * 1.6)); // Zustände gleiten weich ineinander
     const langsam = this.ruhig ? 0.3 : 1;
     this.zeit += dt;
-    this.dreh += dt * ist.drehung * langsam;
-    this.puls *= Math.exp(-dt * 3);
+    this.phase += dt * 0.085 * ist.schwenk * langsam;
+    this.dreh = BLICK + SCHWENK * Math.sin(this.phase) + 0.05 * Math.sin(this.phase * 2.3 + 1);
+    this.puls *= Math.exp(-dt * 1.8);
 
     const { knoten, kanten, laenge } = this.hirn;
     this.saat += dt * ist.signale * langsam;
     while (this.saat >= 1) {
       this.saat -= 1;
-      this.feuere(this.zufallsKnoten(), 2 + ((Math.random() * 4) | 0), -1);
+      this.feuere(this.zufallsKnoten(), 1 + ((Math.random() * 3) | 0), -1);
     }
     for (let n = this.signale.length - 1; n >= 0; n--) {
       const s = this.signale[n];
@@ -369,41 +441,41 @@ export class Orb {
       if (s.t < 1) continue;
       const [a, b] = kanten[s.k];
       const ziel = s.von === a ? b : a;
-      knoten[ziel].e = Math.min(1.4, knoten[ziel].e + 0.6);
+      knoten[ziel].e = Math.min(1.3, knoten[ziel].e + 0.5);
       this.signale[n] = this.signale[this.signale.length - 1];
       this.signale.pop();
       if (s.gen > 0) {
         this.feuere(ziel, s.gen - 1, s.k);
-        if (Math.random() < 0.28) this.feuere(ziel, s.gen - 1, s.k);
+        if (Math.random() < 0.2) this.feuere(ziel, s.gen - 1, s.k);
       }
     }
-    const abklingen = Math.exp(-dt * 2.5);
+    const abklingen = Math.exp(-dt * 1.4);
     for (const k of knoten) k.e *= abklingen;
 
-    // Scan: eine Lichtebene fährt von oben nach unten durchs Gehirn.
+    // Scan: eine Lichtebene gleitet von oben nach unten durchs Gehirn.
     this.scanUhr += dt;
-    if (this.scanUhr > 6.5 - 3.8 * ist.aktiv) this.scanUhr = 0;
+    if (this.scanUhr > 11 - 4 * ist.aktiv) this.scanUhr = 0;
     this.scanY = null;
-    if (!this.ruhig && this.scanUhr < 1.7) {
-      this.scanPhase = this.scanUhr / 1.7;
-      this.scanY = 0.6 - this.scanPhase * 1.12;
-      for (const k of knoten) if (Math.abs(k.y - this.scanY) < 0.045) k.e = Math.max(k.e, 0.55);
+    if (!this.ruhig && this.scanUhr < 3.2) {
+      this.scanPhase = this.scanUhr / 3.2;
+      this.scanY = 0.62 - this.scanPhase * 1.24;
+      for (const k of knoten) if (Math.abs(k.y - this.scanY) < 0.04) k.e = Math.max(k.e, 0.45);
     }
 
-    // Blasen steigen auf, mehr, wenn viel los ist.
-    if (!this.ruhig) {
-      this.blasenSaat += dt * (0.5 + 1.8 * ist.aktiv + this.puls);
-      while (this.blasenSaat >= 1 && this.blasen.length < 14) {
-        this.blasenSaat -= 1;
-        this.blasen.push({ x: Math.random() - 0.5, y: 0, r: 0.6 + Math.random() * 1.4, v: 0.1 + Math.random() * 0.16, w: Math.random() * TAU });
-      }
-      this.blasenSaat = Math.min(this.blasenSaat, 1);
+    // Datenpakete in den Leitungen: beim Zuhören hinein, beim Sprechen hinaus, sonst selten.
+    this.datenSaat += dt * (0.06 + 1.1 * ist.rein + 1.3 * ist.raus) * langsam;
+    while (this.datenSaat >= 1) {
+      this.datenSaat -= 1;
+      const summe = ist.rein + ist.raus;
+      this.sende(summe < 0.05 ? Math.random() < 0.5 : Math.random() * summe < ist.rein);
     }
-    for (let n = this.blasen.length - 1; n >= 0; n--) {
-      const b = this.blasen[n];
-      b.y += dt * b.v;
-      b.w += dt * 2.2;
-      if (b.y > 1) this.blasen.splice(n, 1);
+    for (let n = this.daten.length - 1; n >= 0; n--) {
+      const d = this.daten[n];
+      d.s += (dt * 0.55 * d.v * langsam) / this.bahnLaenge[d.b];
+      if (d.s < 1) continue;
+      this.daten.splice(n, 1);
+      // Am Hirnstamm angekommen: Das Gehirn nimmt die Daten auf.
+      if (d.rein && d.b < 2) this.feuere(knoten.length - 1, 8, -1);
     }
   }
 
@@ -413,34 +485,19 @@ export class Orb {
 
   feuere(i, gen, ausser) {
     const k = this.hirn.knoten[i];
-    if (!k || this.signale.length >= 160) return;
+    if (!k || this.signale.length >= 90) return;
     let wahl = k.kanten;
     if (ausser >= 0 && wahl.length > 1) wahl = wahl.filter((e) => e !== ausser);
     if (!wahl.length) return;
     this.signale.push({ k: wahl[(Math.random() * wahl.length) | 0], von: i, t: 0, gen, v: 0.7 + Math.random() * 0.6 });
   }
 
-  // --- Bild ----------------------------------------------------------------------
-
-  // Punkt im Raum auf die Fläche: neigen (Ring schräg), dann von leicht oben ansehen.
-  // Gibt die Tiefe zurück (über 0: vorn) und legt die Bildpunkte in p0, p1 ab.
-  punkt(x, y, z, kipp, cx, cy, R) {
-    if (kipp) {
-      const c = Math.cos(kipp);
-      const s = Math.sin(kipp);
-      const x0 = x;
-      x = x0 * c - y * s;
-      y = x0 * s + y * c;
-    }
-    const cp = Math.cos(this.neigung);
-    const sp = Math.sin(this.neigung);
-    const y1 = y * cp - z * sp;
-    const z1 = y * sp + z * cp;
-    const f = KAMERA / (KAMERA - z1);
-    this.p0 = cx + x * f * R;
-    this.p1 = cy - y1 * f * R;
-    return z1;
+  sende(rein) {
+    if (this.daten.length >= 10) return;
+    this.daten.push({ b: (Math.random() * 4) | 0, s: 0, rein, v: 0.8 + Math.random() * 0.4 });
   }
+
+  // --- Bild ----------------------------------------------------------------------
 
   projiziere(cx, cy, R) {
     const { knoten } = this.hirn;
@@ -461,7 +518,7 @@ export class Orb {
     }
   }
 
-  // Hirnwindungen als Lichtlinien. Feuert eine Zelle in der Nähe oder fährt die
+  // Hirnwindungen als Lichtlinien. Feuert eine Zelle in der Nähe oder gleitet die
   // Scan-Ebene vorbei, leuchten sie auf.
   oberflaeche(cx, cy, R, hell) {
     const ctx = this.ctx;
@@ -474,6 +531,10 @@ export class Orb {
     const warm = new Path2D();
     const heiss = new Path2D();
     const scan = this.scanY;
+    let scanLinks = Infinity;
+    let scanRechts = -Infinity;
+    let scanY = 0;
+    let scanN = 0;
     let ax = 0;
     let ay = 0;
     let az = 0;
@@ -493,13 +554,21 @@ export class Orb {
       const z0 = az;
       bild(s[i + 3], s[i + 4], s[i + 5]);
       const e = knoten[naechster[i / 6]].e;
+      const imScan = scan !== null && Math.abs(s[i + 1] - scan) < 0.03;
+      if (imScan) {
+        scanLinks = Math.min(scanLinks, x0, ax);
+        scanRechts = Math.max(scanRechts, x0, ax);
+        scanY += y0 + ay;
+        scanN += 2;
+      }
       let pfad;
-      if (e > 0.45 || (scan !== null && Math.abs(s[i + 1] - scan) < 0.03)) pfad = heiss;
+      if (e > 0.45 || imScan) pfad = heiss;
       else if (e > 0.18) pfad = warm;
       else pfad = stufen[klemme(((z0 + az + 1.8) * 1.1) | 0, 0, 3)];
       pfad.moveTo(x0, y0);
       pfad.lineTo(ax, ay);
     }
+    this.scanStrecke = scanN > 6 ? [scanLinks, scanRechts, scanY / scanN] : null;
     for (let i = 0; i < 4; i++) {
       const t = (i + 0.5) / 4;
       ctx.lineWidth = Math.max(0.6 * this.dpr, R * (0.0022 + 0.003 * t));
@@ -513,45 +582,80 @@ export class Orb {
     ctx.stroke(heiss);
   }
 
-  // Ring um das Gehirn; vorn = nur die vordere Hälfte, sonst nur die hintere.
-  ring(cx, cy, R, o, vorn) {
+  // Leitungen wie auf einer Platine: Der Hirnstamm hängt an einem Datenbus, an dessen Enden
+  // Anschlüsse sitzen. Nur gerade Bahnen und Knicke von 45 Grad.
+  leitungen(cx, cy, R, hell) {
     const ctx = this.ctx;
+    const unten = this.hirn.knoten.length - 1;
+    const sx = this.px[unten];
+    const sy = this.py[unten];
+    const yb = cy + R * 1.02;
+    const k = R * 0.09;
+    const a = cx - R * 0.66;
+    const c = cx + R * 0.52;
+    this.bahnen = [
+      [sx, sy, sx, yb - k, sx - k, yb, cx - R * 1.22, yb],
+      [sx, sy, sx, yb - k, sx + k, yb, cx + R * 1.22, yb],
+      [a, yb, a - k, yb - k, a - R * 0.34, yb - k],
+      [c, yb, c + k, yb + k, c + R * 0.32, yb + k],
+    ];
     const pfad = new Path2D();
-    const n = 120;
-    let offen = false;
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * TAU;
-      if (o.segmente) {
-        const teil = TAU / o.segmente;
-        if ((((a - o.dreh) % teil) + teil) % teil > teil * 0.55) {
-          offen = false;
-          continue;
-        }
+    const anschluss = new Path2D();
+    const q = R * 0.026;
+    this.bahnen.forEach((z, nr) => {
+      let l = 0;
+      pfad.moveTo(z[0], z[1]);
+      for (let i = 2; i < z.length; i += 2) {
+        pfad.lineTo(z[i], z[i + 1]);
+        l += Math.hypot(z[i] - z[i - 2], z[i + 1] - z[i - 1]);
       }
-      const r = o.radius * (1 + (o.welle ? o.welle(a) : 0));
-      const z = this.punkt(Math.cos(a) * r, o.hoehe, Math.sin(a) * r, o.kipp, cx, cy, R);
-      if (z > 0 === vorn) {
-        if (offen) pfad.lineTo(this.p0, this.p1);
-        else pfad.moveTo(this.p0, this.p1);
-        offen = true;
-      } else {
-        offen = false;
-      }
+      this.bahnLaenge[nr] = Math.max(0.1, l / R);
+      const e = z.length - 2;
+      anschluss.rect(z[e] - q, z[e + 1] - q, 2 * q, 2 * q);
+    });
+    const punkt = new Path2D();
+    for (const x of [a, c]) punkt.rect(x - q * 0.5, yb - q * 0.5, q, q);
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+    ctx.lineWidth = Math.max(1, R * 0.0045);
+    // Bei einer Freigabe laufen die Leitungen gestrichelt wie ein Warnband.
+    if (this.ist.stoerung > 0.3) {
+      ctx.setLineDash([R * 0.05, R * 0.03]);
+      ctx.lineDashOffset = -this.zeit * R * 0.04;
     }
-    if (o.striche) {
-      for (let i = 0; i < 48; i++) {
-        const a = (i / 48) * TAU + o.dreh;
-        const lang = i % 6 === 0 ? 1.1 : 1.045;
-        const z = this.punkt(Math.cos(a) * o.radius, o.hoehe, Math.sin(a) * o.radius, o.kipp, cx, cy, R);
-        if (z > 0 !== vorn) continue;
-        pfad.moveTo(this.p0, this.p1);
-        this.punkt(Math.cos(a) * o.radius * lang, o.hoehe, Math.sin(a) * o.radius * lang, o.kipp, cx, cy, R);
-        pfad.lineTo(this.p0, this.p1);
-      }
-    }
-    ctx.lineWidth = o.dicke * this.dpr;
-    ctx.strokeStyle = rgba(o.farbe, o.alpha * (vorn ? 1 : 0.4));
+    ctx.strokeStyle = rgba(this.ist.haupt, 0.3 * hell);
     ctx.stroke(pfad);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = rgba(this.ist.haupt, 0.6 * hell);
+    ctx.stroke(anschluss);
+    ctx.fillStyle = rgba(this.ist.haupt, 0.6 * hell);
+    ctx.fill(punkt);
+  }
+
+  // Datenpakete: kurze helle Striche, die den Leitungen samt Knicken folgen
+  pakete(R) {
+    if (!this.daten.length || !this.bahnen) return;
+    const ctx = this.ctx;
+    const spur = new Path2D();
+    const kopf = R * 0.06;
+    const o = this.ort;
+    for (const d of this.daten) {
+      const z = this.bahnen[d.b];
+      const L = this.bahnLaenge[d.b];
+      const f = d.rein ? 1 - d.s : d.s; // Ort auf der Bahn, 0 = Anfang
+      const zurueck = (d.rein ? 1 : -1) * (0.14 / L); // die Spur liegt hinter dem Paket
+      for (let i = 0; i <= 4; i++) {
+        aufStrecke(z, f + (zurueck * (4 - i)) / 4, o);
+        if (i === 0) spur.moveTo(o[0], o[1]);
+        else spur.lineTo(o[0], o[1]);
+      }
+      ctx.globalAlpha = klemme(Math.min(d.s, 1 - d.s) * 8, 0, 1);
+      ctx.drawImage(this.spriteN, o[0] - kopf / 2, o[1] - kopf / 2, kopf, kopf);
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1.5 * this.dpr;
+    ctx.strokeStyle = rgba(this.ist.neben, 0.7);
+    ctx.stroke(spur);
   }
 
   zeichne() {
@@ -562,12 +666,12 @@ export class Orb {
     const H = ist.haupt;
     const N = ist.neben;
     const p = this.puls;
-    const stoert = !this.ruhig && (this.zeit < this.stoerungBis || (ist.stoerung > 0.5 && this.zeit % 1.1 < 0.09));
-    const hell = ist.hell * (1 - 0.22 * ist.stoerung * (0.5 + 0.5 * Math.sin(this.zeit * 6)));
-    const R = Math.min(b * 0.4, h * 0.46);
+    const stoert = !this.ruhig && ist.stoerung > 0.5 && this.zeit % 2.4 < 0.06;
+    const hell = ist.hell * (1 - 0.2 * ist.stoerung * (0.5 + 0.5 * Math.sin(this.zeit * 2.2)));
+    const R = Math.min(b * 0.36, h * 0.44);
     const cx = b / 2;
-    const cy = h * 0.44 + Math.sin(this.zeit * 0.55) * h * 0.01; // schwebt im Wasser
-    this.neigung = 0.32 + Math.sin(this.zeit * 0.31) * 0.04;
+    const cy = h * 0.42 + Math.sin(this.zeit * 0.35) * h * 0.008; // schwebt im Wasser
+    this.neigung = 0.17 + Math.sin(this.zeit * 0.17) * 0.03;
 
     const schluessel = H.map((v) => v >> 3).join() + "|" + N.map((v) => v >> 3).join();
     if (schluessel !== this.farbSchluessel) {
@@ -583,46 +687,17 @@ export class Orb {
 
     // Schein hinter dem Gehirn; endet innerhalb der Fläche, sonst zeichnet sich ihr Rand ab
     const g = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, Math.min(b, h) * 0.5);
-    g.addColorStop(0, rgba(H, 0.2 * hell + p * 0.08));
-    g.addColorStop(0.55, rgba(H, 0.05 * hell));
+    g.addColorStop(0, rgba(H, 0.18 * hell + p * 0.06));
+    g.addColorStop(0.55, rgba(H, 0.045 * hell));
     g.addColorStop(1, rgba(H, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, b, h);
 
     ctx.globalCompositeOperation = "lighter";
-    ctx.lineCap = "round";
     this.projiziere(cx, cy, R);
+    this.leitungen(cx, cy, R, hell);
 
-    const welle = ist.welle > 0.02
-      ? (a) => ist.welle * (0.4 + p) * (0.035 * Math.sin(a * 9 + this.zeit * 8) + 0.02 * Math.sin(a * 5 - this.zeit * 5))
-      : null;
-    const ringe = [
-      // Plattform unter dem Gehirn, darum ein Ring in Abschnitten, dazu eine schräge Bahn
-      { radius: 0.95, hoehe: -0.62, kipp: 0, dreh: this.dreh * 0.5, dicke: 1.1, alpha: 0.45 * hell, farbe: H, striche: true, welle },
-      { radius: 1.3, hoehe: -0.62, kipp: 0, dreh: -this.zeit * 0.12, dicke: 1.6, alpha: 0.3 * hell, farbe: N, segmente: 3 },
-      { radius: 1.18, hoehe: 0, kipp: 0.32, dreh: 0, dicke: 0.8, alpha: 0.2 * hell + 0.25 * ist.stoerung, farbe: ist.stoerung > 0.5 ? N : H },
-    ];
-    for (const o of ringe) this.ring(cx, cy, R, o, false);
-
-    // Nervenfasern unter dem Hirnstamm, sie wiegen sich in der Strömung
-    const sx = this.px[knoten.length - 1];
-    const sy = this.py[knoten.length - 1];
-    for (let i = 0; i < 5; i++) {
-      const spreiz = (i - 2) * R * 0.11;
-      const wiegen = Math.sin(this.zeit * 0.9 + i * 2.1) * R * 0.06;
-      const x2 = sx + spreiz + wiegen;
-      const y2 = sy + R * (0.4 - 0.05 * Math.abs(i - 2));
-      const verlauf = ctx.createLinearGradient(sx, sy, x2, y2);
-      verlauf.addColorStop(0, rgba(H, 0.5 * hell));
-      verlauf.addColorStop(1, rgba(H, 0));
-      ctx.strokeStyle = verlauf;
-      ctx.lineWidth = 1.1 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + spreiz * 0.3 + wiegen * 0.4, sy + R * 0.2, x2, y2);
-      ctx.stroke();
-    }
-
+    ctx.lineCap = "round";
     this.oberflaeche(cx, cy, R, hell);
 
     // Leitungen in vier Tiefenstufen, dazu ein versetzter Geist in der Nebenfarbe
@@ -632,7 +707,7 @@ export class Orb {
       stufen[s].moveTo(this.px[a], this.py[a]);
       stufen[s].lineTo(this.px[c], this.py[c]);
     }
-    const versatz = (1.2 + ist.stoerung * 3 + p * 2) * dpr;
+    const versatz = (1.2 + ist.stoerung * 2 + p) * dpr;
     for (let s = 0; s < 4; s++) {
       const t = (s + 0.5) / 4;
       ctx.lineWidth = (0.4 + 0.7 * t) * dpr;
@@ -644,11 +719,11 @@ export class Orb {
       ctx.stroke(stufen[s]);
     }
 
-    // Zellen: hinten klein und matt, vorn groß, aufleuchtend, wenn ein Signal ankommt
+    // Zellen: hinten klein und matt, vorn größer, aufleuchtend, wenn ein Signal ankommt
     for (let i = 0; i < knoten.length; i++) {
       const t = this.pt[i];
       const e = knoten[i].e;
-      const gr = R * (0.035 + 0.04 * t + e * 0.1) * (i >= stamm ? 1.2 : 1);
+      const gr = R * (0.04 + 0.04 * t + e * 0.08) * (i >= stamm ? 1.15 : 1);
       ctx.globalAlpha = klemme((0.12 + 0.45 * t) * hell + e * 0.55, 0, 1);
       ctx.drawImage(this.spriteH, this.px[i] - gr / 2, this.py[i] - gr / 2, gr, gr);
     }
@@ -656,7 +731,7 @@ export class Orb {
 
     // Signale: heller Kopf mit kurzer Spur
     const spur = new Path2D();
-    const kopf = R * 0.075;
+    const kopf = R * 0.06;
     for (const s of this.signale) {
       const [a, c] = kanten[s.k];
       const von = s.von;
@@ -671,43 +746,41 @@ export class Orb {
       ctx.drawImage(this.spriteN, x - kopf / 2, y - kopf / 2, kopf, kopf);
     }
     ctx.lineWidth = 1.3 * dpr;
-    ctx.strokeStyle = rgba(N, 0.65);
+    ctx.strokeStyle = rgba(N, 0.6);
     ctx.stroke(spur);
 
-    // Scan-Ebene
-    if (this.scanY !== null) {
-      const breite = 0.8 * Math.sqrt(Math.max(0, 1 - ((this.scanY - 0.04) / 0.62) ** 2));
-      const scan = { radius: breite + 0.04, hoehe: this.scanY, kipp: 0, dicke: 1.4, alpha: 0.55 * Math.sin(this.scanPhase * Math.PI), farbe: N };
-      this.ring(cx, cy, R, scan, false);
-      this.ring(cx, cy, R, scan, true);
+    // Scan: ein gerader Strahl mit Endmarken, darüber ein schwacher Lichtschleier
+    const st = this.scanStrecke;
+    if (st) {
+      if (!this.scanX || this.scanUhr < 0.1) this.scanX = [st[0], st[1]];
+      this.scanX[0] += (st[0] - this.scanX[0]) * 0.2;
+      this.scanX[1] += (st[1] - this.scanX[1]) * 0.2;
+      const a = 0.55 * Math.sin(this.scanPhase * Math.PI) * hell;
+      const x0 = this.scanX[0] - R * 0.1;
+      const x1 = this.scanX[1] + R * 0.1;
+      const y = st[2];
+      const schleier = ctx.createLinearGradient(0, y - R * 0.14, 0, y);
+      schleier.addColorStop(0, rgba(N, 0));
+      schleier.addColorStop(1, rgba(N, a * 0.18));
+      ctx.fillStyle = schleier;
+      ctx.fillRect(x0, y - R * 0.14, x1 - x0, R * 0.14);
+      const m = R * 0.03;
+      ctx.lineCap = "butt";
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.strokeStyle = rgba(N, a);
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x1, y);
+      ctx.moveTo(x0, y - m);
+      ctx.lineTo(x0, y + m);
+      ctx.moveTo(x1, y - m);
+      ctx.lineTo(x1, y + m);
+      ctx.stroke();
+    } else {
+      this.scanX = null;
     }
 
-    for (const o of ringe) this.ring(cx, cy, R, o, true);
-
-    // Sonar beim Zuhören: Wellen laufen in der Ringebene nach außen
-    if (ist.sonar > 0.02) {
-      for (let i = 0; i < 2; i++) {
-        const phase = (this.zeit / 1.4 + i * 0.5) % 1;
-        const ping = { radius: 0.95 + phase * 1.0, hoehe: -0.62, kipp: 0, dicke: 1.6, alpha: (1 - phase) ** 2 * 0.6 * ist.sonar, farbe: H };
-        this.ring(cx, cy, R, ping, false);
-        this.ring(cx, cy, R, ping, true);
-      }
-    }
-
-    // Blasen
-    if (this.blasen.length) {
-      const pfad = new Path2D();
-      for (const bl of this.blasen) {
-        const x = cx + bl.x * R * 1.3 + Math.sin(bl.w) * R * 0.03;
-        const y = cy + R * 0.75 - bl.y * R * 1.9;
-        const r = bl.r * dpr * (0.8 + bl.y * 0.5);
-        pfad.moveTo(x + r, y);
-        pfad.arc(x, y, r, 0, TAU);
-      }
-      ctx.lineWidth = 0.9 * dpr;
-      ctx.strokeStyle = rgba(this.sw ? [225, 225, 225] : [180, 245, 255], 0.35);
-      ctx.stroke(pfad);
-    }
+    this.pakete(R);
 
     // Scanlinien wie bei einem Hologramm
     ctx.globalCompositeOperation = "destination-out";
@@ -717,7 +790,7 @@ export class Orb {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
 
-    // Störung: Streifen springen kurz zur Seite
+    // Störung (nur bei Freigaben, selten): Streifen springen kurz zur Seite
     if (stoert) {
       if (this.puffer.width !== b || this.puffer.height !== h) {
         this.puffer.width = b;
@@ -726,10 +799,10 @@ export class Orb {
       const pc = this.puffer.getContext("2d");
       pc.clearRect(0, 0, b, h);
       pc.drawImage(this.c, 0, 0);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 4; i++) {
         const y0 = Math.random() * h;
-        const hh = (0.02 + Math.random() * 0.07) * h;
-        const dx = (Math.random() - 0.5) * 0.06 * b;
+        const hh = (0.02 + Math.random() * 0.05) * h;
+        const dx = (Math.random() - 0.5) * 0.04 * b;
         ctx.clearRect(0, y0, b, hh);
         ctx.drawImage(this.puffer, 0, y0, b, hh, dx, y0, b, hh);
       }
@@ -812,7 +885,7 @@ float schnee(vec2 p, float t, float dichte, float tempo) {
   vec2 i = floor(p);
   vec2 f = fract(p) - 0.5;
   vec2 o = (hash2(i) - 0.5) * 0.6;
-  float r = 0.06 + 0.1 * hash(i + 4.1);
+  float r = 0.03 + 0.04 * hash(i + 4.1);
   float d = length(f - o);
   float da = step(0.45, hash(i + 9.3));
   float funkeln = 0.6 + 0.4 * sin(t * (1.0 + hash(i)) * 2.0 + hash(i + 2.0) * 6.2831);
@@ -852,7 +925,7 @@ void main() {
 
   col += vec3(0.55, 0.85, 1.0) * schnee(p, t, 9.0, 0.02) * 0.1;
   col += vec3(0.55, 0.85, 1.0) * schnee(p + 7.3, t, 16.0, 0.012) * 0.07;
-  col += vec3(0.3, 1.0, 0.8) * schnee(p + 2.1, t, 5.0, 0.035) * 0.12;
+  col += vec3(0.3, 1.0, 0.8) * schnee(p + 2.1, t, 7.0, 0.03) * 0.1;
 
   vec2 v = uv - 0.5;
   col *= 1.0 - dot(v, v) * 0.9;
@@ -969,11 +1042,11 @@ export class Meer {
     }
     const dt = Math.min(0.1, Math.max(0, (zeit - this.letzte) / 1000));
     this.letzte = zeit;
-    const k = 1 - Math.exp(-dt * 2);
+    const k = 1 - Math.exp(-dt * 1.6);
     for (let i = 0; i < 3; i++) this.farbe[i] += (this.ziel.haupt[i] - this.farbe[i]) * k;
     this.aktiv += (this.ziel.aktiv - this.aktiv) * k;
     this.grau += ((this.sw ? 1 : 0) - this.grau) * k;
-    this.t += dt * (this.ruhig ? 0.15 : 0.8 + 0.5 * this.aktiv);
+    this.t += dt * (this.ruhig ? 0.15 : 0.45 + 0.3 * this.aktiv);
 
     const gl = this.gl;
     const r = this.anker.getBoundingClientRect();
@@ -982,7 +1055,7 @@ export class Meer {
     gl.uniform3f(this.u.u_farbe, this.farbe[0] / 255, this.farbe[1] / 255, this.farbe[2] / 255);
     gl.uniform1f(this.u.u_aktiv, this.aktiv);
     gl.uniform1f(this.u.u_grau, this.grau);
-    gl.uniform2f(this.u.u_licht, (r.left + r.width / 2) / innerWidth, 1 - (r.top + r.height * 0.44) / innerHeight);
+    gl.uniform2f(this.u.u_licht, (r.left + r.width / 2) / innerWidth, 1 - (r.top + r.height * 0.42) / innerHeight);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     requestAnimationFrame((z) => this.bild(z));
   }
