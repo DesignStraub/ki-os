@@ -21,7 +21,7 @@ Im Ordner, in dem Claude arbeiten soll:
 /pfad/zu/KI-OS/jarvis
 ```
 
-Die letzte Unterhaltung fortsetzen: `/pfad/zu/KI-OS/jarvis -c`. Weitere Schalter gehen unverändert an Claude Code.
+Die letzte Unterhaltung fortsetzen: `/pfad/zu/KI-OS/jarvis -c`. Weitere Schalter gehen unverändert an Claude Code. Achtung: `-c` nimmt die neueste Unterhaltung in diesem Ordner, auch eine aus der Claude-App. Im Zweifel ohne `-c` starten.
 
 Claude Code fragt beim Start, ob du den Entwickler-Kanal laden willst. Das bestätigst du selbst. Die Meldung „no MCP server configured with that name“ beim Start ist harmlos: Der Kanal kommt über `--mcp-config` und läuft trotzdem.
 

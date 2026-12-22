@@ -283,7 +283,15 @@ const MIT_GRUSS = new RegExp("(?:^|[\\s,.!?;:])" + GRUSS + TRENN + NAME + ENDE, 
 export function findeWeckruf(text, nurMitGruss = false) {
   const m = (!nurMitGruss && AM_ANFANG.exec(text)) || MIT_GRUSS.exec(text);
   if (!m) return null;
-  return gross(text.slice(m.index + m[0].length).replace(/^[\s,.!?;:]+/, "").trim());
+  return ohneWeckruf(text.slice(m.index + m[0].length));
+}
+
+// Der Auftrag ohne Weckruf am Anfang. Wer unsicher ist, ob Jarvis zuhört, sagt „Hey Jarvis“
+// oft zweimal; auch das zweite gehört nicht in die Nachricht.
+function ohneWeckruf(text) {
+  let rest = text;
+  for (let m = AM_ANFANG.exec(rest); m; m = AM_ANFANG.exec(rest)) rest = rest.slice(m[0].length);
+  return gross(rest.replace(/^[\s,.!?;:]+/, "").trim());
 }
 
 const gross = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : "");
@@ -505,7 +513,7 @@ export class Wachwort {
       }
       auftrag = rest;
     } else if (i > this.wachStueck) {
-      auftrag = gross(text.trim());
+      auftrag = ohneWeckruf(text);
     } else {
       return;
     }
