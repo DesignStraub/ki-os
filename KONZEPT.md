@@ -1,0 +1,54 @@
+# KI-OS: Konzept
+
+Stand 22.12.2026, so abgestimmt.
+
+## Ziel
+
+Eine Sprach-Oberfläche für Claude Code, Arbeitstitel „Jarvis“. Man spricht oder tippt, Jarvis antwortet kurz gesprochen und zeigt Ausführliches an: Text, Code, Dokumente. Mehrere Vorgänge laufen nebeneinander, so wie Sitzungen in Claude Code. Erst als App auf dem Mac, später als Gerät: ein schlankes Debian, das direkt in Jarvis startet.
+
+Das Projekt ist komplett Open Source (GPL-3.0, wie One Humanity OS). Claude Code selbst gehört Anthropic und ist nicht quelloffen.
+
+## Grundidee
+
+- Keine eigene KI und kein eigenes Betriebssystem. Claude Code bleibt unverändert und aktualisiert sich selbst.
+- Angebunden wird nur über offizielle Schnittstellen (Channels, Hooks, MCP). Jarvis liest nie die Terminal-Ausgabe und bestätigt nie Dialoge. So muss Jarvis bei Änderungen an Claude Code kaum nachziehen.
+- Claude ist das Gehirn. Andere KIs ließen sich später über ein Zwischenstück anschließen; gebaut wird jetzt nur Claude.
+- Keine Reibung und keine Sperren.
+
+## Bausteine
+
+| Baustein | Aufgabe | In 0.1 |
+|---|---|---|
+| Gehirn | Claude Code mit dem eigenen Abo | ja |
+| Kanal | eigener Channel: Nachrichten rein, Antworten raus, Freigaben ins Fenster | ja |
+| Gesicht | Fenster mit Animation (wartet, hört zu, denkt, spricht, braucht dich) und Fläche für Ausführliches | ja |
+| Ohren und Mund | lokal: erst Mac-Diktat und Mac-Stimme, später Whisper und eine eigene Stimme | Bordmittel |
+| Kern | Vorgänge (Sitzung plus Ordner), Bestätigung vor Aktionen nach außen | später |
+| Hände | Werkzeuge von Claude Code, MCP-Server, Befehle wie `lp` | später |
+
+## Bedingungen (Stand 22.12.2026)
+
+- Das Abo ist ausdrücklich nur im unveränderten Claude Code erlaubt, und genau das nutzt ein Kanal. Eigene Programme mit dem Agent SDK sollen einen API-Schlüssel nutzen. Den gibt es derzeit nicht, also vorerst kein Plan B über die API.
+- Channels sind eine Research Preview. Ein eigener Kanal läuft nur mit `--dangerously-load-development-channels`, und Claude Code fragt bei jedem Start nach. Das bestätigt der Nutzer selbst.
+- Ein Kanal darf nicht auf der MCP-Revision 2026-07-28 verbinden, sonst registriert Claude Code ihn nicht. Der Jarvis-Kanal bleibt deshalb auf 2025-11-25.
+- Notlösung, falls Channels wegfallen: Claude Code im Terminal, VoiceMode für die Stimme und Hooks für die Animation (nicht ausprobiert).
+
+## Was es schon gibt (geprüft am 22.12.2026)
+
+- [ethanplusai/jarvis](https://github.com/ethanplusai/jarvis): nah an der Idee, aber Builds ohne Rückfragen (`--dangerously-skip-permissions`), eine kostenpflichtige Stimme als Pflicht und eine Lizenz nur für privaten Gebrauch.
+- [adewaskar/jarvis](https://github.com/adewaskar/jarvis) (MIT): 3D-Gesicht, nutzt das Abo aber über das Agent SDK. Das sieht Anthropic für fremde Programme nicht vor.
+- [VoiceMode](https://github.com/mbailey/voicemode) (MIT): Stimme für Claude Code über MCP, auch lokal, ohne Fenster.
+- [fakechat](https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/fakechat) (Anthropic, Apache 2.0): Demo-Kanal mit Webseite. Jarvis übernimmt das Prinzip, ergänzt Freigaben und prüft, wer verbinden darf.
+
+## Schritt 0.1: das kleine Fenster
+
+- Kanal in Python (nur Standardbibliothek), Fenster in HTML, CSS und JavaScript ohne Framework.
+- Tippen oder Mac-Diktat. Die Antwort steht im Fenster und wird vorgelesen. Freigaben mit Erlauben und Ablehnen.
+- Eine Sitzung, nichts geht nach außen.
+- Fertig, wenn der Nutzer im Fenster etwas fragt, die Antwort hört und eine Freigabe erteilt.
+
+## Danach (Ideen, nicht beschlossen)
+
+- 0.2: Sprechen per Taste mit Whisper, zwei Vorgänge, eine Bühne für Dokumente.
+- Gerät: Debian 13 minimal, startet direkt in Jarvis, Claude Code aus Anthropics apt-Quelle, Basis aus One Humanity OS.
+- Vor einer Veröffentlichung ein eigener Name statt „Jarvis“ (Figur aus Iron Man). „Claude Code“ darf nicht im Namen stehen.
