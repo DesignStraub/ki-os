@@ -18,6 +18,19 @@ const ZUSTAENDE = {
   braucht: { haupt: [255, 178, 36], neben: [255, 60, 96], drehung: 0.08, signale: 2, tempo: 1.5, sonar: 0, welle: 0, stoerung: 1, hell: 0.95, aktiv: 0.7 },
 };
 
+// Schwarz-Weiß: dieselben Zustände in Weiß und Grau; sie unterscheiden sich dann
+// durch Bewegung, Helligkeit und Störung statt durch Farbe.
+const SW = {
+  wartet: { haupt: [228, 236, 240], neben: [140, 148, 152] },
+  hoert: { haupt: [255, 255, 255], neben: [175, 180, 184] },
+  denkt: { haupt: [222, 226, 230], neben: [255, 255, 255] },
+  spricht: { haupt: [240, 244, 246], neben: [190, 194, 198] },
+  braucht: { haupt: [255, 255, 255], neben: [120, 120, 120] },
+};
+const ZUSTAENDE_SW = {};
+for (const n in ZUSTAENDE) ZUSTAENDE_SW[n] = Object.assign({}, ZUSTAENDE[n], SW[n]);
+const palette = (sw) => (sw ? ZUSTAENDE_SW : ZUSTAENDE);
+
 const klemme = (x, a, b) => (x < a ? a : x > b ? b : x);
 const rgba = (c, a) => "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + klemme(a, 0, 1).toFixed(3) + ")";
 
@@ -247,6 +260,8 @@ export class Orb {
   constructor(canvas) {
     this.c = canvas;
     this.ctx = canvas.getContext("2d");
+    this.name = "wartet";
+    this.sw = false;
     this.ziel = ZUSTAENDE.wartet;
     this.ist = kopie(ZUSTAENDE.wartet);
     this.hirn = baueGehirn();
@@ -276,9 +291,17 @@ export class Orb {
   }
 
   setzen(name) {
-    const neu = ZUSTAENDE[name] || ZUSTAENDE.wartet;
-    if (neu !== this.ziel && !this.ruhig) this.stoerungBis = this.zeit + 0.14; // kurzes Flackern beim Wechsel
-    this.ziel = neu;
+    if (!ZUSTAENDE[name]) name = "wartet";
+    if (name !== this.name && !this.ruhig) this.stoerungBis = this.zeit + 0.14; // kurzes Flackern beim Wechsel
+    this.name = name;
+    this.ziel = palette(this.sw)[name];
+  }
+
+  // Schwarz-Weiß an oder aus; die Farben gleiten hinüber, beim Start sofort.
+  schwarzWeiss(an, sofort = false) {
+    this.sw = !!an;
+    this.ziel = palette(this.sw)[this.name];
+    if (sofort) this.ist = kopie(this.ziel);
   }
 
   stoss(staerke = 1) {
@@ -312,7 +335,7 @@ export class Orb {
     }
     // Höchstens 60 Bilder pro Sekunde, in Ruhe 30: Bildschirme mit 120 oder 144 Hz
     // würden sonst mehr als doppelt so viel rechnen, ohne dass man es sieht.
-    const ruhe = this.ruhig || (this.ziel === ZUSTAENDE.wartet && this.puls < 0.02 && this.ist.aktiv < 0.05);
+    const ruhe = this.ruhig || (this.name === "wartet" && this.puls < 0.02 && this.ist.aktiv < 0.05);
     if (zeit - this.letzte < (ruhe ? 1000 / 30 : 1000 / 60) - 2) {
       requestAnimationFrame((z) => this.bild(z));
       return;
@@ -682,7 +705,7 @@ export class Orb {
         pfad.arc(x, y, r, 0, TAU);
       }
       ctx.lineWidth = 0.9 * dpr;
-      ctx.strokeStyle = rgba([180, 245, 255], 0.35);
+      ctx.strokeStyle = rgba(this.sw ? [225, 225, 225] : [180, 245, 255], 0.35);
       ctx.stroke(pfad);
     }
 
@@ -735,6 +758,7 @@ uniform float u_zeit;
 uniform vec3 u_farbe;
 uniform float u_aktiv;
 uniform vec2 u_licht;
+uniform float u_grau;
 varying vec2 v_uv;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -832,6 +856,7 @@ void main() {
 
   vec2 v = uv - 0.5;
   col *= 1.0 - dot(v, v) * 0.9;
+  col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 1.25), u_grau);
   col += (hash(gl_FragCoord.xy + fract(t)) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -841,6 +866,9 @@ export class Meer {
   constructor(canvas, anker) {
     this.c = canvas;
     this.anker = anker;
+    this.name = "wartet";
+    this.sw = false;
+    this.grau = 0;
     this.ziel = ZUSTAENDE.wartet;
     this.farbe = ZUSTAENDE.wartet.haupt.slice();
     this.aktiv = 0;
@@ -868,7 +896,17 @@ export class Meer {
   }
 
   setzen(name) {
-    this.ziel = ZUSTAENDE[name] || ZUSTAENDE.wartet;
+    this.name = ZUSTAENDE[name] ? name : "wartet";
+    this.ziel = palette(this.sw)[this.name];
+  }
+
+  schwarzWeiss(an, sofort = false) {
+    this.sw = !!an;
+    this.ziel = palette(this.sw)[this.name];
+    if (sofort) {
+      this.grau = this.sw ? 1 : 0;
+      this.farbe = this.ziel.haupt.slice();
+    }
   }
 
   einrichten() {
@@ -896,7 +934,7 @@ export class Meer {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.u = {};
-    for (const n of ["u_aufl", "u_zeit", "u_farbe", "u_aktiv", "u_licht"]) this.u[n] = gl.getUniformLocation(prog, n);
+    for (const n of ["u_aufl", "u_zeit", "u_farbe", "u_aktiv", "u_licht", "u_grau"]) this.u[n] = gl.getUniformLocation(prog, n);
     this.bereit = true;
     this.groesse();
     return true;
@@ -934,6 +972,7 @@ export class Meer {
     const k = 1 - Math.exp(-dt * 2);
     for (let i = 0; i < 3; i++) this.farbe[i] += (this.ziel.haupt[i] - this.farbe[i]) * k;
     this.aktiv += (this.ziel.aktiv - this.aktiv) * k;
+    this.grau += ((this.sw ? 1 : 0) - this.grau) * k;
     this.t += dt * (this.ruhig ? 0.15 : 0.8 + 0.5 * this.aktiv);
 
     const gl = this.gl;
@@ -942,6 +981,7 @@ export class Meer {
     gl.uniform1f(this.u.u_zeit, this.t % 3600);
     gl.uniform3f(this.u.u_farbe, this.farbe[0] / 255, this.farbe[1] / 255, this.farbe[2] / 255);
     gl.uniform1f(this.u.u_aktiv, this.aktiv);
+    gl.uniform1f(this.u.u_grau, this.grau);
     gl.uniform2f(this.u.u_licht, (r.left + r.width / 2) / innerWidth, 1 - (r.top + r.height * 0.44) / innerHeight);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     requestAnimationFrame((z) => this.bild(z));

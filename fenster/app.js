@@ -346,6 +346,15 @@ function zeigeTon() {
   $("ton").title = vorleser.an ? "Vorlesen aus" : "Vorlesen an";
 }
 
+// Schwarz-Weiß oder Farbe; die Wahl bleibt gespeichert.
+function setzeThema(sw, sofort) {
+  document.body.dataset.thema = sw ? "sw" : "farbe";
+  orb.schwarzWeiss(sw, sofort);
+  meer.schwarzWeiss(sw, sofort);
+  $("farbe").setAttribute("aria-pressed", String(sw));
+  $("farbe").title = sw ? "Farbe" : "Schwarz-Weiß";
+}
+
 function istVollbild() {
   return !!document.fullscreenElement || matchMedia("(display-mode: fullscreen)").matches;
 }
@@ -407,6 +416,12 @@ $("ton").addEventListener("click", () => {
   zeigeTon();
 });
 $("vollbild").addEventListener("click", vollbildUmschalten);
+$("farbe").addEventListener("click", () => {
+  const sw = document.body.dataset.thema !== "sw";
+  localStorage.setItem("jarvis-thema", sw ? "sw" : "farbe");
+  setzeThema(sw, false);
+});
+setzeThema(localStorage.getItem("jarvis-thema") === "sw", true);
 document.addEventListener("fullscreenchange", zeigeVollbild);
 matchMedia("(display-mode: fullscreen)").addEventListener("change", zeigeVollbild);
 document.addEventListener("keydown", (e) => {

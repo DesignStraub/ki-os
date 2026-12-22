@@ -19,10 +19,48 @@
   --gruen: #2dffb3;
   --rot: #ff4d6d;
   --leuchten: rgba(34, 229, 255, 0.55);
+  --glas: rgba(34, 229, 255, 0.06); /* leichter Schimmer in der Akzentfarbe */
+  --hoert: #50ffe4;
+  --ueberschrift: #a8f4ff;
+  --code: #9ff0ff;
+  --auf-akzent: #001218; /* Schrift auf Akzent-Flächen */
+  --auf-bernstein: #1a1000;
+  --meer-oben: #06303d;
+  --meer-mitte: #031a24;
+  --meer-unten: rgba(255, 46, 214, 0.1);
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --spalte: 52rem;
   --orb: clamp(9rem, 38vh, 30rem);
   color-scheme: dark;
+}
+
+/* Schwarz-Weiß: dieselbe Oberfläche in Weiß und Grau auf Schwarz */
+body[data-thema="sw"] {
+  --grund: #000;
+  --flaeche: rgba(12, 12, 12, 0.86);
+  --flaeche-2: rgba(22, 22, 22, 0.92);
+  --flaeche-fest: #0b0b0b;
+  --tief: rgba(0, 0, 0, 0.78);
+  --linie: #2b2b2b;
+  --linie-hell: #5a5a5a;
+  --text: #f2f2f2;
+  --leise: #9c9c9c;
+  --akzent: #f4f4f4;
+  --magenta: #9a9a9a;
+  --violett: #e6e6e6;
+  --bernstein: #ffffff;
+  --gruen: #e6e6e6;
+  --rot: #ffffff;
+  --leuchten: rgba(255, 255, 255, 0.4);
+  --glas: rgba(255, 255, 255, 0.05);
+  --hoert: #ffffff;
+  --ueberschrift: #ffffff;
+  --code: #e0e0e0;
+  --auf-akzent: #000;
+  --auf-bernstein: #000;
+  --meer-oben: #1c1c1c;
+  --meer-mitte: #0c0c0c;
+  --meer-unten: rgba(255, 255, 255, 0.05);
 }
 
 html { font-size: clamp(15px, calc(0.4vw + 0.5vh + 4px), 44px); }
@@ -34,15 +72,15 @@ body {
   overflow: hidden;
   /* Für Geräte ohne WebGL: das Meer als ruhiger Farbverlauf */
   background:
-    radial-gradient(ellipse 80% 55% at 50% 0%, #06303d 0%, transparent 70%),
-    radial-gradient(ellipse 90% 45% at 50% 108%, rgba(255, 46, 214, 0.1) 0%, transparent 70%),
-    linear-gradient(#031a24, var(--grund) 78%);
+    radial-gradient(ellipse 80% 55% at 50% 0%, var(--meer-oben) 0%, transparent 70%),
+    radial-gradient(ellipse 90% 45% at 50% 108%, var(--meer-unten) 0%, transparent 70%),
+    linear-gradient(var(--meer-mitte), var(--grund) 78%);
   color: var(--text);
   font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 body[data-seite="offen"] { --orb: clamp(7rem, 24vh, 19rem); }
-::selection { background: rgba(34, 229, 255, 0.35); }
+::selection { background: color-mix(in srgb, var(--akzent) 35%, transparent); }
 
 .meer {
   position: fixed;
@@ -137,7 +175,7 @@ svg {
 .symbol:hover,
 .symbol:focus-visible {
   color: var(--akzent);
-  background: rgba(34, 229, 255, 0.06);
+  background: var(--glas);
   border-color: color-mix(in srgb, var(--akzent) 45%, transparent);
   box-shadow: 0 0 0.9rem -0.3rem var(--leuchten);
   outline: none;
@@ -145,6 +183,7 @@ svg {
 .symbol[aria-pressed="true"] .wenn-aus,
 .symbol[aria-pressed="false"] .wenn-an { display: none; }
 #ton[aria-pressed="false"] { color: var(--rot); }
+.symbol .voll { fill: currentColor; stroke: none; }
 
 /* Bühne: Mitte mit Gehirn und Sprechblasen, daneben die Seite ---------------- */
 
@@ -176,9 +215,9 @@ body[data-seite="offen"] .buehne { grid-template-columns: minmax(18rem, 0.85fr) 
   color: var(--akzent);
   text-shadow: 0 0 0.6rem var(--leuchten);
 }
-body[data-zustand="hoert"] .status { color: #50ffe4; }
-body[data-zustand="denkt"] .status { color: var(--violett); text-shadow: 0 0 0.6rem rgba(176, 122, 255, 0.6); }
-body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0 0.6rem rgba(255, 178, 36, 0.6); }
+body[data-zustand="hoert"] .status { color: var(--hoert); }
+body[data-zustand="denkt"] .status { color: var(--violett); text-shadow: 0 0 0.6rem color-mix(in srgb, var(--violett) 60%, transparent); }
+body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0 0.6rem color-mix(in srgb, var(--bernstein) 60%, transparent); }
 
 .verlauf {
   flex: 1 1 auto;
@@ -263,7 +302,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
 
 .blase.spricht .nach { color: color-mix(in srgb, var(--text) 50%, transparent); }
 .blase .wort {
-  color: #001218;
+  color: var(--auf-akzent);
   background: var(--akzent);
   border-radius: 0.15em;
   box-shadow: 0 0 0.7rem var(--leuchten);
@@ -282,7 +321,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--leise);
-  background: rgba(34, 229, 255, 0.04);
+  background: color-mix(in srgb, var(--akzent) 4%, transparent);
   border: 1px solid var(--linie);
   border-radius: 0.2rem;
   cursor: pointer;
@@ -317,7 +356,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   align-items: center;
   gap: 0.5rem;
   padding: 0.55rem 0.7rem 0.55rem 1.4rem;
-  background: linear-gradient(90deg, rgba(34, 229, 255, 0.08), transparent 65%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--akzent) 8%, transparent), transparent 65%);
   border-bottom: 1px solid var(--linie);
 }
 .seite-titel {
@@ -337,7 +376,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
 .reiter .chip { flex: 0 0 auto; max-width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reiter .chip[aria-current="true"] {
   color: var(--akzent);
-  background: rgba(34, 229, 255, 0.1);
+  background: color-mix(in srgb, var(--akzent) 10%, transparent);
   border-color: var(--akzent);
   box-shadow: 0 0 0.8rem -0.3rem var(--leuchten);
 }
@@ -354,8 +393,8 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   scrollbar-width: thin;
   scrollbar-color: var(--linie-hell) transparent;
 }
-.seite-inhalt h3 { margin-top: 1.2em; margin-bottom: 0.4em; font-size: 1.25em; line-height: 1.3; color: #a8f4ff; }
-.seite-inhalt h4 { margin-top: 1.1em; margin-bottom: 0.3em; font-size: 1.05em; color: #a8f4ff; }
+.seite-inhalt h3 { margin-top: 1.2em; margin-bottom: 0.4em; font-size: 1.25em; line-height: 1.3; color: var(--ueberschrift); }
+.seite-inhalt h4 { margin-top: 1.1em; margin-bottom: 0.3em; font-size: 1.05em; color: var(--ueberschrift); }
 .seite-inhalt h5,
 .seite-inhalt h6 { margin-top: 1em; margin-bottom: 0.3em; font-size: 1em; }
 .seite-inhalt > :first-child { margin-top: 0.2em; }
@@ -380,7 +419,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   background: linear-gradient(90deg, transparent, var(--linie-hell), transparent);
   border: 0;
 }
-.seite-inhalt code { font: 0.9em var(--mono); color: #9ff0ff; }
+.seite-inhalt code { font: 0.9em var(--mono); color: var(--code); }
 .seite-inhalt pre {
   position: relative;
   margin-top: 0.8em;
@@ -438,7 +477,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   background: color-mix(in srgb, var(--bernstein) 6%, var(--flaeche-fest));
   border: 1px solid color-mix(in srgb, var(--bernstein) 50%, transparent);
   border-radius: 0.3rem;
-  box-shadow: 0 0 2rem -0.8rem rgba(255, 178, 36, 0.5);
+  box-shadow: 0 0 2rem -0.8rem color-mix(in srgb, var(--bernstein) 50%, transparent);
   animation: rein 0.25s ease-out;
 }
 .freigabe-titel {
@@ -447,7 +486,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--bernstein);
-  text-shadow: 0 0 0.6rem rgba(255, 178, 36, 0.55);
+  text-shadow: 0 0 0.6rem color-mix(in srgb, var(--bernstein) 55%, transparent);
 }
 .freigabe-werkzeug { margin: 0; font-weight: 600; }
 .freigabe-beschreibung { margin: 0.15rem 0 0.5rem; color: var(--leise); }
@@ -526,13 +565,13 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
 .senden svg { width: 1.3rem; height: 1.3rem; }
 .mikro {
   color: var(--akzent);
-  background: rgba(34, 229, 255, 0.08);
+  background: color-mix(in srgb, var(--akzent) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--akzent) 55%, transparent);
   box-shadow: 0 0 0.9rem -0.3rem var(--leuchten);
 }
 .mikro:hover,
-.mikro:focus-visible { background: rgba(34, 229, 255, 0.18); outline: none; }
-.mikro[aria-pressed="true"] { color: #001218; background: var(--akzent); }
+.mikro:focus-visible { background: color-mix(in srgb, var(--akzent) 18%, transparent); outline: none; }
+.mikro[aria-pressed="true"] { color: var(--auf-akzent); background: var(--akzent); }
 /* Sonar-Ring beim Zuhören: nur Größe und Deckkraft, das zeichnet die Grafikkarte allein */
 .mikro[aria-pressed="true"]::after {
   content: "";
@@ -543,7 +582,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   pointer-events: none;
   animation: sonar 1.3s ease-out infinite;
 }
-.senden { color: #001218; background: var(--akzent); border: 0; box-shadow: 0 0 1rem -0.2rem var(--leuchten); }
+.senden { color: var(--auf-akzent); background: var(--akzent); border: 0; box-shadow: 0 0 1rem -0.2rem var(--leuchten); }
 .senden:hover { box-shadow: 0 0 1.3rem 0 var(--leuchten); }
 .senden:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
@@ -551,7 +590,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
 
 .knopf {
   padding: 0.5rem 1.1rem;
-  color: #001218;
+  color: var(--auf-akzent);
   font: 600 0.74rem/1.4 var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -562,7 +601,7 @@ body[data-zustand="braucht"] .status { color: var(--bernstein); text-shadow: 0 0
   cursor: pointer;
 }
 .knopf:disabled { opacity: 0.5; cursor: default; }
-.knopf-ja { color: #1a1000; background: var(--bernstein); box-shadow: 0 0 1rem -0.3rem rgba(255, 178, 36, 0.6); }
+.knopf-ja { color: var(--auf-bernstein); background: var(--bernstein); box-shadow: 0 0 1rem -0.3rem color-mix(in srgb, var(--bernstein) 60%, transparent); }
 .knopf-nein { color: var(--text); background: transparent; border: 1px solid var(--linie-hell); box-shadow: none; }
 .knopf-nein:hover { border-color: var(--leise); }
 .knopf-klein {
