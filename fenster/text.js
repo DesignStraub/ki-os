@@ -34,12 +34,30 @@ export function zeigeMarkdown(ziel, md) {
     }
 
     if (/^\s*\|/.test(z)) {
-      // Tabellen bleiben in fester Schrift lesbar.
       absatzAus();
       liste = null;
-      const tabelle = [];
-      while (i < zeilen.length && /^\s*\|/.test(zeilen[i])) tabelle.push(zeilen[i++].trim());
-      ziel.append(vorformatiert(tabelle.join("\n")));
+      const reihen = [];
+      while (i < zeilen.length && /^\s*\|/.test(zeilen[i])) reihen.push(zeilen[i++].trim());
+      ziel.append(tabelle(reihen));
+      continue;
+    }
+
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(z)) {
+      absatzAus();
+      liste = null;
+      ziel.append(el("hr"));
+      i++;
+      continue;
+    }
+
+    if (/^\s*>/.test(z)) {
+      absatzAus();
+      liste = null;
+      const zitat = [];
+      while (i < zeilen.length && /^\s*>/.test(zeilen[i])) zitat.push(zeilen[i++].replace(/^\s*>\s?/, ""));
+      const q = el("blockquote");
+      inline(q, zitat.join(" "));
+      ziel.append(q);
       continue;
     }
 
@@ -83,6 +101,47 @@ export function zeigeMarkdown(ziel, md) {
 
 function el(name) {
   return document.createElement(name);
+}
+
+function zellen(reihe) {
+  let z = reihe.trim();
+  if (z.startsWith("|")) z = z.slice(1);
+  if (z.endsWith("|")) z = z.slice(0, -1);
+  return z.split("|").map((c) => c.trim());
+}
+
+function tabelle(reihen) {
+  const trenner = (r) => zellen(r).every((c) => /^:?-{2,}:?$/.test(c));
+  const rahmen = el("div");
+  rahmen.className = "tabelle";
+  const t = el("table");
+  let rest = reihen;
+  if (reihen.length > 1 && trenner(reihen[1])) {
+    const kopf = el("thead");
+    const tr = el("tr");
+    for (const c of zellen(reihen[0])) {
+      const th = el("th");
+      inline(th, c);
+      tr.append(th);
+    }
+    kopf.append(tr);
+    t.append(kopf);
+    rest = reihen.slice(2);
+  }
+  const koerper = el("tbody");
+  for (const r of rest) {
+    if (trenner(r)) continue;
+    const tr = el("tr");
+    for (const c of zellen(r)) {
+      const td = el("td");
+      inline(td, c);
+      tr.append(td);
+    }
+    koerper.append(tr);
+  }
+  t.append(koerper);
+  rahmen.append(t);
+  return rahmen;
 }
 
 function vorformatiert(text) {

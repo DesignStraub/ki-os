@@ -67,6 +67,13 @@ export class Orb {
       this.laeuft = false;
       return;
     }
+    // Höchstens 60 Bilder pro Sekunde, in Ruhe 30: Bildschirme mit 120 oder 144 Hz
+    // würden sonst mehr als doppelt so viel rechnen, ohne dass man es sieht.
+    const ruhe = this.ruhig || (this.ziel === ZUSTAENDE.wartet && this.puls < 0.02);
+    if (zeit - this.letzte < (ruhe ? 1000 / 30 : 1000 / 60) - 2) {
+      requestAnimationFrame((z) => this.bild(z));
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0, (zeit - this.letzte) / 1000));
     this.letzte = zeit;
     const k = 1 - Math.exp(-dt * 4);

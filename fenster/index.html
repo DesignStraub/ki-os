@@ -9,33 +9,67 @@
 <link rel="stylesheet" href="stil.css">
 <script type="module" src="app.js"></script>
 </head>
-<body data-zustand="wartet">
-<main class="seite">
+<body data-zustand="wartet" data-seite="zu">
+<div class="app">
   <header class="kopf">
     <span class="marke">JARVIS</span>
     <span id="verbindung" class="verbindung" data-zustand="verbinde">verbinde …</span>
-    <button id="ton" class="knopf-klein" type="button" aria-pressed="true">Ton an</button>
+    <button id="ton" class="symbol" type="button" aria-pressed="true" aria-label="Vorlesen" title="Vorlesen aus">
+      <svg class="wenn-an" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+      <svg class="wenn-aus" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>
+    </button>
+    <button id="vollbild" class="symbol" type="button" aria-pressed="false" aria-label="Vollbild" title="Vollbild">
+      <svg class="wenn-aus" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      <svg class="wenn-an" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+    </button>
   </header>
 
-  <section class="orb-bereich">
-    <canvas id="orb" title="Klicken beendet das Vorlesen" aria-hidden="true"></canvas>
-    <p id="status" class="status" role="status">Bereit</p>
-  </section>
+  <main class="buehne">
+    <section class="mitte">
+      <div class="orb-bereich">
+        <canvas id="orb" title="Klicken stoppt das Vorlesen" aria-hidden="true"></canvas>
+        <p id="status" class="status" role="status">Bereit</p>
+      </div>
+      <ol id="verlauf" class="verlauf" aria-live="polite" aria-label="Gespräch"></ol>
+    </section>
 
-  <section class="gespraech" aria-live="polite">
-    <p id="frage" class="frage" hidden></p>
-    <p id="antwort" class="antwort"></p>
-    <div id="details" class="details" hidden></div>
-  </section>
+    <aside id="seite" class="seite" aria-labelledby="seite-titel" hidden>
+      <header class="seite-kopf">
+        <h2 id="seite-titel" class="seite-titel"></h2>
+        <button id="kopieren" class="knopf-klein" type="button" title="Als Markdown kopieren">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>Kopieren</span>
+        </button>
+        <button id="speichern" class="knopf-klein" type="button" title="Als Markdown-Datei speichern">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Speichern</span>
+        </button>
+        <button id="seite-zu" class="symbol" type="button" aria-label="Dokument schließen" title="Schließen (Esc)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <nav id="reiter" class="reiter" aria-label="Dokumente" hidden></nav>
+      <div id="seite-inhalt" class="seite-inhalt"></div>
+    </aside>
+  </main>
 
   <section id="freigaben" class="freigaben" aria-live="assertive"></section>
 
+  <div id="rueckfrage" class="rueckfrage" role="alertdialog" aria-labelledby="rueckfrage-text" hidden>
+    <p id="rueckfrage-text"></p>
+    <button id="rueckfrage-ja" class="knopf" type="button">Ja</button>
+    <button id="rueckfrage-nein" class="knopf knopf-nein" type="button">Nicht jetzt</button>
+  </div>
+
   <form id="eingabe" class="eingabe" autocomplete="off">
+    <button id="mikro" class="mikro" type="button" aria-pressed="false" aria-label="Sprechen" title="Sprechen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+    </button>
     <textarea id="text" rows="1" maxlength="8000" placeholder="Frag Jarvis …" aria-label="Nachricht an Jarvis"></textarea>
-    <button id="senden" class="knopf" type="submit">Senden</button>
+    <button id="senden" class="senden" type="submit" aria-label="Senden" title="Senden (Enter)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+    </button>
   </form>
-  <p class="hinweis">Diktieren mit der Diktat-Taste deines Macs · Enter sendet · Esc beendet das Vorlesen</p>
-</main>
+  <p id="hinweis" class="hinweis">Mikrofon oder tippen · Enter sendet · Esc stoppt</p>
+</div>
 
 <template id="vorlage-freigabe">
   <article class="freigabe">

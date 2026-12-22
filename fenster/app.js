@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Jarvis-Fenster: spricht nur mit dem eigenen Kanal (gleiche Herkunft, Token im Kopf).
 import { Orb } from "./orb.js";
-import { zeigeMarkdown } from "./text.js";
+import { Verlauf } from "./verlauf.js";
+import { Seite, titelAus } from "./seite.js";
+import { Vorleser, Ohr } from "./sprache.js";
 
 const $ = (id) => document.getElementById(id);
 const STATUS = {
@@ -11,16 +13,58 @@ const STATUS = {
   spricht: "Spreche …",
   braucht: "Ich brauche deine Freigabe",
 };
+const HINWEIS = $("hinweis").textContent;
+const MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 
 const token = holeToken();
 const orb = new Orb($("orb"));
-const freigaben = new Map(); // request_id -> Karte
+const freigaben = new Map(); // request_id -> { karte, werkzeug }
 const bekannt = new Set(); // ids schon gezeigter Nachrichten und Antworten
 let zustand = "";
 let denkt = false; // Nachricht gesendet, Antwort steht aus
-let sprichtGerade = false;
-let tonAn = localStorage.getItem("jarvis-ton") !== "aus";
-let stimme = null;
+let denktSeit = 0;
+let hinweisUhr = 0;
+let vorText = ""; // was schon im Feld stand, bevor das Mikrofon anging
+
+const mitVorText = (text) => (vorText ? vorText + " " : "") + text;
+
+const seite = new Seite({
+  bereich: $("seite"),
+  titel: $("seite-titel"),
+  reiter: $("reiter"),
+  inhalt: $("seite-inhalt"),
+  kopieren: $("kopieren"),
+  speichern: $("speichern"),
+  schliessen: $("seite-zu"),
+});
+const vorleser = new Vorleser({ beiZustand: () => setzeZustand() });
+vorleser.an = localStorage.getItem("jarvis-ton") !== "aus";
+const verlauf = new Verlauf($("verlauf"), {
+  beiDokument: (id) => seite.zeige(id),
+  beiVorlesen: (id, text) => {
+    vorleser.stopp();
+    vorlesen(id, text, true);
+  },
+});
+const ohr = new Ohr({
+  beiText: (text) => {
+    $("text").value = mitVorText(text);
+    passeHoeheAn();
+    orb.stoss(0.25);
+  },
+  beiFertig: (text) => {
+    $("text").value = mitVorText(text);
+    $("eingabe").requestSubmit();
+  },
+  beiZustand: (an) => {
+    $("mikro").setAttribute("aria-pressed", String(an));
+    $("mikro").title = an ? "Fertig gesprochen (Esc bricht ab)" : "Sprechen";
+    $("text").placeholder = an ? "Ich höre zu …" : "Frag Jarvis …";
+    setzeZustand();
+  },
+  beiHinweis: zeigeHinweis,
+  beiRueckfrage: frageSprachpaket,
+});
 
 function holeToken() {
   let t = location.hash.slice(1);
@@ -44,19 +88,50 @@ function koepfe(json) {
 function setzeZustand() {
   let z = "wartet";
   if (freigaben.size) z = "braucht";
-  else if (sprichtGerade) z = "spricht";
+  else if (ohr.aktiv) z = "hoert";
+  else if (vorleser.spricht) z = "spricht";
   else if (denkt) z = "denkt";
   else if (document.activeElement === $("text") && $("text").value.trim()) z = "hoert";
-  if (z === zustand) return;
-  zustand = z;
-  orb.setzen(z);
-  $("status").textContent = STATUS[z];
-  document.body.dataset.zustand = z;
+  if (z !== zustand) {
+    zustand = z;
+    orb.setzen(z);
+    document.body.dataset.zustand = z;
+  }
+  zeigeStatus();
+}
+
+function zeigeStatus() {
+  let text = STATUS[zustand];
+  if (zustand === "denkt" && denktSeit) {
+    const s = Math.max(0, Math.floor((Date.now() - denktSeit) / 1000));
+    if (s >= 60) text += " " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min";
+    else if (s >= 3) text += " " + s + " s";
+  }
+  $("status").textContent = text;
+}
+
+function setzeDenkt(an, seit) {
+  if (an && (!denkt || seit)) denktSeit = seit || Date.now();
+  if (!an) denktSeit = 0;
+  denkt = an;
 }
 
 function zeigeVerbindung(art, text) {
   $("verbindung").dataset.zustand = art;
   $("verbindung").textContent = text;
+}
+
+function zeigeHinweis(text, bleibt) {
+  const h = $("hinweis");
+  h.textContent = text;
+  h.dataset.art = "meldung";
+  clearTimeout(hinweisUhr);
+  if (!bleibt) {
+    hinweisUhr = setTimeout(() => {
+      h.textContent = HINWEIS;
+      delete h.dataset.art;
+    }, 7000);
+  }
 }
 
 // --- Ereignisstrom vom Kanal ------------------------------------------------
@@ -106,12 +181,21 @@ async function verbinden() {
 function verarbeite(ev) {
   switch (ev.typ) {
     case "stand": {
-      for (const e of ev.verlauf) zeigeEintrag(e, true);
+      let neu = false;
+      let dok = null;
+      for (const e of ev.verlauf) {
+        if (zeigeEintrag(e, true)) {
+          neu = true;
+          if (e.typ === "antwort" && e.details) dok = e.id;
+        }
+      }
+      if (neu) verlauf.fokusAufLetztes();
+      if (dok) seite.zeige(dok);
       const offen = new Set(ev.freigaben.map((f) => f.request_id));
-      for (const rid of [...freigaben.keys()]) if (!offen.has(rid)) entferneFreigabe(rid);
+      for (const rid of [...freigaben.keys()]) if (!offen.has(rid)) beendeFreigabe(rid, null);
       for (const f of ev.freigaben) zeigeFreigabe(f, true);
       const letzter = ev.verlauf[ev.verlauf.length - 1];
-      denkt = !!letzter && (letzter.typ === "nachricht" || letzter.weiter === true);
+      setzeDenkt(!!letzter && (letzter.typ === "nachricht" || letzter.weiter === true), letzter && letzter.zeit);
       break;
     }
     case "nachricht":
@@ -122,36 +206,46 @@ function verarbeite(ev) {
       zeigeFreigabe(ev, false);
       break;
     case "freigabe_erledigt":
-      entferneFreigabe(ev.request_id);
+      beendeFreigabe(ev.request_id, ev.erlaubt);
       break;
   }
   setzeZustand();
 }
 
 function zeigeEintrag(ev, alt) {
-  if (bekannt.has(ev.id)) return;
+  if (bekannt.has(ev.id)) return false;
   bekannt.add(ev.id);
   if (ev.typ === "nachricht") {
-    $("frage").textContent = ev.text;
-    $("frage").hidden = false;
-    $("antwort").textContent = "";
-    zeigeMarkdown($("details"), "");
-    $("details").hidden = true;
-    if (!alt) denkt = true;
+    verlauf.du(ev.id, ev.text, alt);
+    if (!alt) setzeDenkt(true, ev.zeit);
   } else if (ev.typ === "antwort") {
-    $("antwort").textContent = ev.text;
+    let dok = null;
     if (ev.details) {
-      zeigeMarkdown($("details"), ev.details);
-      $("details").hidden = false;
-    } else if (!ev.weiter) {
-      $("details").hidden = true;
+      dok = { id: ev.id, titel: ev.titel || titelAus(ev.details), md: ev.details };
+      seite.hinzufuegen(dok, !alt);
     }
+    verlauf.jarvis(ev.id, ev.text, { weiter: ev.weiter === true, dok });
     if (!alt) {
-      denkt = ev.weiter === true;
+      setzeDenkt(ev.weiter === true);
       orb.stoss(1);
-      sprich(ev.text);
+      vorlesen(ev.id, ev.text, false);
     }
   }
+  return true;
+}
+
+function vorlesen(id, text, trotzdem) {
+  return vorleser.sag(text, {
+    start: () => verlauf.beginnt(id),
+    wort: (index, laenge) => {
+      verlauf.markiere(id, index, laenge);
+      orb.stoss(0.5);
+    },
+    ende: (ganz, fehler) => {
+      verlauf.gesprochen(id, ganz);
+      if (fehler === "not-allowed") zeigeHinweis("Chrome liest erst vor, wenn du einmal ins Fenster geklickt oder getippt hast.");
+    },
+  }, trotzdem);
 }
 
 // --- Freigaben ---------------------------------------------------------------
@@ -168,14 +262,17 @@ function zeigeFreigabe(f, alt) {
   karte.querySelector(".knopf-nein").addEventListener("click", () => entscheide(f.request_id, false, karte));
   const vorher = freigaben.size;
   $("freigaben").append(karte);
-  freigaben.set(f.request_id, karte);
-  if (!alt && vorher === 0) sprich("Ich brauche deine Freigabe.");
+  freigaben.set(f.request_id, { karte, werkzeug: f.werkzeug || "Werkzeug" });
+  if (!alt && vorher === 0) vorleser.sag("Ich brauche deine Freigabe.");
 }
 
-function entferneFreigabe(rid) {
-  const karte = freigaben.get(rid);
-  if (karte) karte.remove();
+// erlaubt: true/false, null = anderswo erledigt
+function beendeFreigabe(rid, erlaubt) {
+  const f = freigaben.get(rid);
+  if (!f) return;
+  f.karte.remove();
   freigaben.delete(rid);
+  if (erlaubt !== null && erlaubt !== undefined) verlauf.info((erlaubt ? "Erlaubt: " : "Abgelehnt: ") + f.werkzeug);
 }
 
 async function entscheide(rid, erlauben, karte) {
@@ -187,7 +284,7 @@ async function entscheide(rid, erlauben, karte) {
       body: JSON.stringify({ request_id: rid, erlauben }),
     });
     if (!r.ok && r.status !== 404) throw new Error("HTTP " + r.status);
-    entferneFreigabe(rid); // 404: schon anderswo beantwortet
+    beendeFreigabe(rid, r.ok ? erlauben : null); // 404: schon anderswo beantwortet
   } catch (e) {
     for (const k of karte.querySelectorAll("button")) k.disabled = false;
     karte.querySelector(".freigabe-beschreibung").textContent = "Senden fehlgeschlagen (" + e.message + "). Bitte noch einmal.";
@@ -202,22 +299,21 @@ async function senden(e) {
   const feld = $("text");
   const text = feld.value.trim();
   if (!text) return;
+  if (ohr.aktiv) ohr.abbrechen();
+  vorleser.stopp();
   const id = crypto.randomUUID();
   bekannt.add(id);
-  $("frage").textContent = text;
-  $("frage").hidden = false;
-  $("antwort").textContent = "";
-  $("details").hidden = true;
+  verlauf.du(id, text);
   feld.value = "";
   passeHoeheAn();
-  denkt = true;
+  setzeDenkt(true);
   setzeZustand();
   try {
     const r = await fetch("/nachricht", { method: "POST", headers: koepfe(true), body: JSON.stringify({ id, text }) });
     if (!r.ok) throw new Error("HTTP " + r.status);
   } catch (err) {
-    denkt = false;
-    $("antwort").textContent = "Die Nachricht kam nicht an (" + err.message + ").";
+    setzeDenkt(false);
+    verlauf.info("Die Nachricht kam nicht an (" + err.message + ").");
     setzeZustand();
   }
 }
@@ -225,49 +321,48 @@ async function senden(e) {
 function passeHoeheAn() {
   const feld = $("text");
   feld.style.height = "auto";
-  feld.style.height = Math.min(feld.scrollHeight, 160) + "px";
+  feld.style.height = Math.min(feld.scrollHeight, Math.round(innerHeight * 0.25)) + "px";
 }
 
-// --- Stimme ------------------------------------------------------------------
+// --- Sprachpaket, Ton, Vollbild ------------------------------------------------
 
-function waehleStimme() {
-  // Nur Stimmen, die auf dem Gerät laufen: Text soll den Rechner nicht verlassen.
-  const lokal = speechSynthesis.getVoices().filter((v) => v.localService);
-  const deutsch = lokal.filter((v) => v.lang && v.lang.toLowerCase().startsWith("de"));
-  const gut = (v) => /premium|enhanced|erweitert/i.test(v.name);
-  stimme = deutsch.find(gut) || deutsch[0] || lokal.find(gut) || lokal[0] || null;
+function frageSprachpaket() {
+  $("rueckfrage-text").textContent =
+    "Für die Spracheingabe lädt Chrome einmal ein Sprachpaket herunter. Danach erkennt dein Rechner " +
+    "die Sprache selbst, ohne Server.";
+  $("rueckfrage-ja").textContent = "Sprachpaket laden";
+  $("rueckfrage").hidden = false;
+  $("rueckfrage-ja").focus();
 }
 
-function sprich(text) {
-  if (!tonAn || !("speechSynthesis" in window)) return;
-  if (!stimme) waehleStimme();
-  if (!stimme) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = stimme;
-  u.lang = stimme.lang;
-  u.rate = 1.05;
-  u.onstart = () => {
-    sprichtGerade = true;
-    setzeZustand();
-  };
-  u.onboundary = () => orb.stoss(0.6);
-  u.onend = u.onerror = () => {
-    sprichtGerade = false;
-    setzeZustand();
-  };
-  speechSynthesis.speak(u);
-}
-
-function verstumme() {
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  sprichtGerade = false;
-  setzeZustand();
+function versteckeRueckfrage() {
+  $("rueckfrage").hidden = true;
 }
 
 function zeigeTon() {
-  $("ton").textContent = tonAn ? "Ton an" : "Ton aus";
-  $("ton").setAttribute("aria-pressed", String(tonAn));
+  $("ton").setAttribute("aria-pressed", String(vorleser.an));
+  $("ton").title = vorleser.an ? "Vorlesen aus" : "Vorlesen an";
+}
+
+function istVollbild() {
+  return !!document.fullscreenElement || matchMedia("(display-mode: fullscreen)").matches;
+}
+
+function zeigeVollbild() {
+  $("vollbild").setAttribute("aria-pressed", String(istVollbild()));
+  $("vollbild").title = istVollbild() ? "Vollbild beenden" : "Vollbild";
+}
+
+async function vollbildUmschalten() {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen().catch(() => {});
+  } else if (istVollbild()) {
+    // Chrome im Vollbild gestartet: Das kann nur Chrome selbst beenden.
+    zeigeHinweis(MAC ? "Vollbild beenden: ⌃⌘F (Control, Command, F)" : "Vollbild beenden: F11");
+  } else {
+    await document.documentElement.requestFullscreen().catch(() => {});
+  }
+  zeigeVollbild();
 }
 
 // --- Start ---------------------------------------------------------------------
@@ -280,25 +375,54 @@ $("text").addEventListener("keydown", (e) => {
   }
 });
 $("text").addEventListener("input", () => {
+  if (ohr.aktiv) ohr.abbrechen(); // selbst tippen geht vor
   passeHoeheAn();
   orb.stoss(0.15);
   setzeZustand();
 });
 $("text").addEventListener("focus", setzeZustand);
 $("text").addEventListener("blur", setzeZustand);
-$("orb").addEventListener("click", verstumme);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") verstumme();
+$("mikro").addEventListener("click", () => {
+  if (ohr.aktiv) {
+    ohr.stopp();
+    return;
+  }
+  versteckeRueckfrage();
+  vorleser.stopp(); // Jarvis soll sich nicht selbst zuhören
+  vorText = $("text").value.trim();
+  ohr.start();
 });
+$("rueckfrage-ja").addEventListener("click", () => {
+  versteckeRueckfrage();
+  ohr.laden();
+});
+$("rueckfrage-nein").addEventListener("click", versteckeRueckfrage);
+$("orb").addEventListener("click", () => vorleser.stopp());
 $("ton").addEventListener("click", () => {
-  tonAn = !tonAn;
-  localStorage.setItem("jarvis-ton", tonAn ? "an" : "aus");
-  if (!tonAn) verstumme();
+  vorleser.an = !vorleser.an;
+  localStorage.setItem("jarvis-ton", vorleser.an ? "an" : "aus");
+  if (!vorleser.an) vorleser.stopp();
   zeigeTon();
 });
-if ("speechSynthesis" in window) speechSynthesis.addEventListener("voiceschanged", waehleStimme);
+$("vollbild").addEventListener("click", vollbildUmschalten);
+document.addEventListener("fullscreenchange", zeigeVollbild);
+matchMedia("(display-mode: fullscreen)").addEventListener("change", zeigeVollbild);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (ohr.aktiv) {
+    ohr.abbrechen();
+    $("text").value = vorText; // Diktat verwerfen, Getipptes behalten
+    passeHoeheAn();
+  } else if (vorleser.spricht) vorleser.stopp();
+  else if (!$("rueckfrage").hidden) versteckeRueckfrage();
+  else if (seite.offen) seite.schliessen();
+});
+setInterval(() => {
+  if (zustand === "denkt") zeigeStatus();
+}, 1000);
 
 zeigeTon();
+zeigeVollbild();
 setzeZustand();
 $("text").focus();
 verbinden();
