@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+:root {
+  --grund: #04060b;
+  --flaeche: #0b111c;
+  --linie: #1b2635;
+  --text: #e3ebf6;
+  --leise: #8b99ad;
+  --akzent: #4fd1ff;
+  --bernstein: #ffb547;
+  --gruen: #46e08a;
+  --rot: #ff7a7a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: radial-gradient(ellipse at 50% 28%, #0b1626 0%, var(--grund) 62%);
+  color: var(--text);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.seite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 14px 18px 10px;
+}
+
+.kopf { display: flex; align-items: center; gap: 12px; }
+.marke { font-size: 13px; font-weight: 600; letter-spacing: 0.32em; color: var(--leise); }
+.verbindung { margin-right: auto; font-size: 12px; color: var(--leise); }
+.verbindung::before { content: "●"; margin-right: 6px; color: var(--leise); }
+.verbindung[data-zustand="ok"]::before { color: var(--gruen); }
+.verbindung[data-zustand="weg"]::before,
+.verbindung[data-zustand="fehlt"]::before { color: var(--rot); }
+
+.orb-bereich { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; }
+#orb { display: block; width: min(100%, 440px); height: min(40vh, 400px); cursor: pointer; }
+.status { margin: -4px 0 0; font-size: 13px; letter-spacing: 0.06em; color: var(--leise); }
+body[data-zustand="braucht"] .status { color: var(--bernstein); }
+
+.gespraech { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.frage { margin: 0 0 6px; color: var(--leise); white-space: pre-wrap; }
+.frage::before { content: "Du: "; }
+.antwort { margin: 0 0 12px; font-size: 20px; line-height: 1.45; white-space: pre-wrap; }
+
+.details {
+  padding: 4px 16px;
+  font-size: 15px;
+  background: var(--flaeche);
+  border: 1px solid var(--linie);
+  border-radius: 12px;
+}
+.details h3, .details h4 { margin: 14px 0 6px; font-size: 15px; }
+.details p, .details ul, .details ol { margin: 10px 0; }
+.details ul, .details ol { padding-left: 22px; }
+.details code { font: 0.92em ui-monospace, SFMono-Regular, Menlo, monospace; }
+.details pre {
+  margin: 10px 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #060a12;
+  border: 1px solid var(--linie);
+  border-radius: 8px;
+}
+.details pre code { font-size: inherit; }
+
+.freigaben { display: flex; flex-direction: column; gap: 10px; }
+.freigabe {
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--bernstein) 7%, var(--flaeche));
+  border: 1px solid color-mix(in srgb, var(--bernstein) 55%, transparent);
+  border-radius: 12px;
+}
+.freigabe-titel { margin: 0 0 4px; font-size: 15px; color: var(--bernstein); }
+.freigabe-werkzeug { margin: 0; font-weight: 600; }
+.freigabe-beschreibung { margin: 2px 0 8px; color: var(--leise); }
+.freigabe-vorschau {
+  max-height: 140px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  overflow: auto;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #060a12;
+  border: 1px solid var(--linie);
+  border-radius: 8px;
+}
+.freigabe-knoepfe { display: flex; gap: 8px; }
+
+.eingabe {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  background: var(--flaeche);
+  border: 1px solid var(--linie);
+  border-radius: 14px;
+}
+.eingabe:focus-within { border-color: color-mix(in srgb, var(--akzent) 50%, var(--linie)); }
+.eingabe textarea {
+  flex: 1;
+  max-height: 160px;
+  padding: 6px 8px;
+  color: var(--text);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: none;
+}
+
+.knopf {
+  padding: 8px 14px;
+  color: #021018;
+  font: inherit;
+  font-weight: 600;
+  background: var(--akzent);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.knopf:disabled { opacity: 0.5; cursor: default; }
+.knopf-ja { background: var(--bernstein); color: #1a1000; }
+.knopf-nein { background: transparent; color: var(--text); border: 1px solid var(--linie); }
+.knopf-klein {
+  padding: 4px 10px;
+  color: var(--leise);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  background: transparent;
+  border: 1px solid var(--linie);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.knopf-klein[aria-pressed="false"] { color: var(--rot); }
+
+.hinweis { margin: 0; font-size: 12px; text-align: center; color: var(--leise); }
+
+@media (max-height: 560px) {
+  #orb { height: 30vh; }
+  .hinweis { display: none; }
+}

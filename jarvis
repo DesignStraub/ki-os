@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Startet Claude Code mit dem Jarvis-Fenster (eigener Kanal, Research Preview).
+# Aufruf in dem Ordner, in dem Claude arbeiten soll:
+#   /pfad/zu/KI-OS/jarvis
+# Weitere Argumente gehen an claude, zum Beispiel --continue.
+set -eu
+
+if ! command -v claude >/dev/null 2>&1; then
+  echo "jarvis: Claude Code (claude) nicht gefunden." >&2
+  exit 1
+fi
+
+hier=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
+# MCP-Konfiguration nur für diese Sitzung; der Pfad wird hier berechnet,
+# damit im Repo kein persönlicher Pfad steht.
+konfig=$(python3 -I -c '
+import json, sys
+print(json.dumps({"mcpServers": {"jarvis": {"command": sys.executable, "args": ["-I", sys.argv[1]]}}}))
+' "$hier/kanal/jarvis_kanal.py")
+
+# reply und fenster_oeffnen tun nichts außer ins Fenster zu schreiben:
+# Sie sind vorab erlaubt, damit nicht jede Antwort eine Freigabe braucht.
+exec claude "$@" \
+  --mcp-config "$konfig" \
+  --allowedTools mcp__jarvis__reply mcp__jarvis__fenster_oeffnen \
+  --dangerously-load-development-channels server:jarvis

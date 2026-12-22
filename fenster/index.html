@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Jarvis</title>
+<link rel="stylesheet" href="stil.css">
+<script type="module" src="app.js"></script>
+</head>
+<body data-zustand="wartet">
+<main class="seite">
+  <header class="kopf">
+    <span class="marke">JARVIS</span>
+    <span id="verbindung" class="verbindung" data-zustand="verbinde">verbinde …</span>
+    <button id="ton" class="knopf-klein" type="button" aria-pressed="true">Ton an</button>
+  </header>
+
+  <section class="orb-bereich">
+    <canvas id="orb" title="Klicken beendet das Vorlesen" aria-hidden="true"></canvas>
+    <p id="status" class="status" role="status">Bereit</p>
+  </section>
+
+  <section class="gespraech" aria-live="polite">
+    <p id="frage" class="frage" hidden></p>
+    <p id="antwort" class="antwort"></p>
+    <div id="details" class="details" hidden></div>
+  </section>
+
+  <section id="freigaben" class="freigaben" aria-live="assertive"></section>
+
+  <form id="eingabe" class="eingabe" autocomplete="off">
+    <textarea id="text" rows="1" maxlength="8000" placeholder="Frag Jarvis …" aria-label="Nachricht an Jarvis"></textarea>
+    <button id="senden" class="knopf" type="submit">Senden</button>
+  </form>
+  <p class="hinweis">Diktieren mit der Diktat-Taste deines Macs · Enter sendet · Esc beendet das Vorlesen</p>
+</main>
+
+<template id="vorlage-freigabe">
+  <article class="freigabe">
+    <h2 class="freigabe-titel">Darf ich das?</h2>
+    <p class="freigabe-werkzeug"></p>
+    <p class="freigabe-beschreibung"></p>
+    <pre class="freigabe-vorschau"></pre>
+    <div class="freigabe-knoepfe">
+      <button class="knopf knopf-ja" type="button">Erlauben</button>
+      <button class="knopf knopf-nein" type="button">Ablehnen</button>
+    </div>
+  </article>
+</template>
+</body>
+</html>
