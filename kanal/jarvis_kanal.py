@@ -19,8 +19,10 @@ import queue
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -28,7 +30,12 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 NAME = "jarvis"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+
+# Fester Port, damit das Fenster immer dieselbe Herkunft hat: Dann bleiben
+# Mikrofon-Freigabe und Einstellungen erhalten. 5278 = „JARV“ auf der
+# Telefontastatur. Ist er belegt (zweite Sitzung), nimmt der Kanal einen zufälligen.
+STANDARD_PORT = 5278
 
 # Nur Revisionen vor 2026-07-28: Auf dieser Revision registriert Claude Code
 # einen Server nicht als Kanal (Claude-Code-Doku, „Push messages with channels“).
@@ -40,6 +47,9 @@ DATEIEN = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/orb.js": ("orb.js", "text/javascript; charset=utf-8"),
     "/text.js": ("text.js", "text/javascript; charset=utf-8"),
+    "/verlauf.js": ("verlauf.js", "text/javascript; charset=utf-8"),
+    "/seite.js": ("seite.js", "text/javascript; charset=utf-8"),
+    "/sprache.js": ("sprache.js", "text/javascript; charset=utf-8"),
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
 }
 CSP = (
@@ -58,7 +68,8 @@ ANWEISUNG = (
     "Der Nutzer sieht nur dieses Fenster, nicht das Terminal. Was er sehen oder hören soll, "
     "schickst du mit dem Werkzeug reply. In `text` stehen ein bis drei kurze Sätze zum Vorlesen, "
     "ohne Markdown, ohne Listen und ohne Code. Alles Ausführliche (Listen, Code, Dokumente, "
-    "Tabellen, Quellen) gehört als Markdown in `details`; das wird nur angezeigt. "
+    "Tabellen, Quellen) gehört als Markdown in `details`, mit einem kurzen `titel`. Das Fenster "
+    "zeigt es als eigene Seite an und liest es nicht vor. "
     "Antworte in der Sprache des Nutzers. Bei längeren Aufgaben schicke zuerst eine kurze "
     "Zwischenmeldung mit `weiter: true` und am Ende das Ergebnis."
 )
@@ -76,6 +87,7 @@ WERKZEUGE = [
             "properties": {
                 "text": {"type": "string", "description": "Kurze Antwort zum Vorlesen (ein bis drei Sätze)."},
                 "details": {"type": "string", "description": "Optional: Ausführliches als Markdown, wird nur angezeigt."},
+                "titel": {"type": "string", "description": "Optional: kurzer Titel für details (Überschrift der Seite)."},
                 "weiter": {"type": "boolean", "description": "true, wenn du nach dieser Meldung weiterarbeitest."},
             },
             "required": ["text"],
@@ -108,26 +120,92 @@ def ergebnis(text, fehler=False):
     return antwort
 
 
-def fenster_befehl(url, plattform=None, gibt_es=os.path.isdir, finde=shutil.which):
+CHROME_MAC = "/Applications/Google Chrome.app"
+CHROME_LINUX = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
+CHROME_PROGRAMME = {"Google Chrome", "Chromium", "chromium", "chromium-browser", "chrome",
+                    "google-chrome", "google-chrome-stable"}
+
+
+def chrome_schalter(url, profil, vollbild):
+    """Schalter für ein eigenes App-Fenster ohne Adressleiste."""
+    schalter = []
+    if profil:
+        # Eigenes Profil: keine Erweiterungen aus dem normalen Chrome, eigene Freigaben.
+        schalter.append("--user-data-dir=" + profil)
+    # Vorlesen ohne vorherigen Klick: Sonst lehnt Chrome speechSynthesis mit
+    # „not-allowed“ ab, bis man einmal ins Fenster geklickt hat (geprüft mit Chrome 159).
+    schalter += ["--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required"]
+    if vollbild:
+        schalter.append("--start-fullscreen")
+    schalter.append("--app=" + url)
+    return schalter
+
+
+def fenster_befehl(url, plattform=None, gibt_es=os.path.isdir, finde=shutil.which, profil=None, vollbild=True):
     """Befehl, der das Fenster öffnet, oder None. Reine Funktion (Tests)."""
     plattform = plattform or sys.platform
     if plattform == "darwin":
-        if gibt_es("/Applications/Google Chrome.app"):
-            # Eigenes App-Fenster ohne Adressleiste.
-            return ["open", "-na", "Google Chrome", "--args", "--app=" + url]
+        if gibt_es(CHROME_MAC):
+            # Über open, nicht direkt: So ordnet macOS das Fenster Chrome zu
+            # (etwa bei der Mikrofon-Freigabe) und nicht dem Terminal.
+            return ["open", "-na", "Google Chrome", "--args"] + chrome_schalter(url, profil, vollbild)
         return ["open", url]
+    for name in CHROME_LINUX:
+        pfad = finde(name)
+        if pfad:
+            return [pfad] + chrome_schalter(url, profil, vollbild)
     pfad = finde("xdg-open")
     return [pfad, url] if pfad else None
 
 
+def profil_ordner(plattform=None, umgebung=None):
+    """Fester Ordner fürs Chrome-Profil des Fensters."""
+    umgebung = os.environ if umgebung is None else umgebung
+    if umgebung.get("JARVIS_PROFIL"):
+        return umgebung["JARVIS_PROFIL"]
+    heim = os.path.expanduser("~")
+    if (plattform or sys.platform) == "darwin":
+        return os.path.join(heim, "Library", "Application Support", "KI-OS", "Fenster")
+    basis = umgebung.get("XDG_DATA_HOME") or os.path.join(heim, ".local", "share")
+    return os.path.join(basis, "ki-os", "fenster")
+
+
+def chrome_hauptprozesse(profil, ps_text):
+    """PIDs der Chrome-Hauptprozesse mit genau diesem Profil (aus `ps -A -o pid= -o args=`)."""
+    merkmal = re.compile(re.escape("--user-data-dir=" + profil) + r"(\s|$)")
+    pids = []
+    for zeile in ps_text.splitlines():
+        teile = zeile.strip().split(None, 1)
+        if len(teile) != 2 or not teile[0].isdigit():
+            continue
+        befehl = teile[1]
+        programm = befehl.split(" --", 1)[0].rsplit("/", 1)[-1]  # Mac-Pfade enthalten Leerzeichen
+        if programm in CHROME_PROGRAMME and merkmal.search(befehl) and "--type=" not in befehl:
+            pids.append(int(teile[0]))
+    return pids
+
+
+def ps_liste():
+    try:
+        erg = subprocess.run(["ps", "-ww", "-A", "-o", "pid=", "-o", "args="], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return erg.stdout.decode("utf-8", "replace")
+
+
 class Kanal:
-    def __init__(self, token, aus=None, fenster=True):
+    def __init__(self, token, aus=None, fenster=True, profil=None, profil_temporaer=False, vollbild=True):
         self.token = token
         self.port = 0
         self.ende = threading.Event()
         self._aus = aus if aus is not None else sys.stdout.buffer
         self._fenster = fenster
         self._geoeffnet = False
+        self._profil = profil
+        self._profil_temporaer = profil_temporaer
+        self._vollbild = vollbild
+        self._chrome_gestartet = False
         self._aus_lock = threading.Lock()
         self._lock = threading.Lock()
         self._hoerer = []
@@ -222,6 +300,7 @@ class Kanal:
                 "id": uuid.uuid4().hex,
                 "text": text.strip()[:MAX_TEXT],
                 "details": details[:MAX_DETAILS] if isinstance(details, str) else "",
+                "titel": text_von(args.get("titel"), 120).strip(),
                 "weiter": args.get("weiter") is True,
                 "zeit": jetzt(),
             }
@@ -310,10 +389,19 @@ class Kanal:
     def fenster_oeffnen(self):
         if not self._fenster:
             return False
-        befehl = fenster_befehl(self.adresse())
+        if self._profil is None and self._profil_temporaer:
+            # Zufälliger Port: wechselnde Herkunft, also ein Profil nur für diese Sitzung.
+            self._profil = tempfile.mkdtemp(prefix="jarvis-fenster-")
+        befehl = fenster_befehl(self.adresse(), profil=self._profil, vollbild=self._vollbild)
         if not befehl:
             log("kein Programm zum Öffnen gefunden; Fenster: http://127.0.0.1:%d/" % self.port)
             return False
+        mit_profil = any(s.startswith("--user-data-dir=") for s in befehl)
+        if mit_profil:
+            try:
+                os.makedirs(self._profil, mode=0o700, exist_ok=True)
+            except OSError as e:
+                log("Profilordner ließ sich nicht anlegen: %s" % e)
         try:
             # Nie unser stdout weitergeben: Es gehört dem MCP-Protokoll.
             subprocess.Popen(befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -321,7 +409,24 @@ class Kanal:
         except OSError as e:
             log("Fenster ließ sich nicht öffnen: %s" % e)
             return False
+        self._chrome_gestartet = self._chrome_gestartet or mit_profil
         return True
+
+    def fenster_schliessen(self):
+        """Beendet das Chrome-Fenster dieser Sitzung. Ohne Fenster bliebe Chrome sonst offen."""
+        if not self._chrome_gestartet:
+            return
+        for pid in chrome_hauptprozesse(self._profil, ps_liste()):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        if self._profil_temporaer:
+            for _ in range(30):
+                if not chrome_hauptprozesse(self._profil, ps_liste()):
+                    break
+                time.sleep(0.1)
+            shutil.rmtree(self._profil, ignore_errors=True)
 
 
 class Anfrage(BaseHTTPRequestHandler):
@@ -455,28 +560,67 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
+def binde_server(ports):
+    """HTTP-Server auf dem ersten freien Port der Liste (0 = zufällig), nur 127.0.0.1."""
+    letzter = OSError("kein Port angegeben")
+    for port in ports:
+        try:
+            return Server(("127.0.0.1", port), Anfrage)
+        except OSError as e:
+            letzter = e
+    raise letzter
+
+
+def _beenden(signum, rahmen):
+    raise SystemExit(0)
+
+
 def main():
     token = os.environ.get("JARVIS_TOKEN") or secrets.token_hex(16)
     if not re.fullmatch(r"[0-9a-f]{32,128}", token):
         log("JARVIS_TOKEN braucht 32 bis 128 Hex-Zeichen")
         return 2
+    port_text = os.environ.get("JARVIS_PORT", "")
+    if port_text:
+        try:
+            port = int(port_text)
+        except ValueError:
+            port = -1
+        if not 0 <= port <= 65535:
+            log("JARVIS_PORT ist keine gültige Portnummer")
+            return 2
+        ports = [port]
+    else:
+        ports = [STANDARD_PORT, 0]
     try:
-        port = int(os.environ.get("JARVIS_PORT", "0"))
-    except ValueError:
-        port = -1
-    if not 0 <= port <= 65535:
-        log("JARVIS_PORT ist keine gültige Portnummer")
-        return 2
-    kanal = Kanal(token, fenster=os.environ.get("JARVIS_FENSTER", "1") != "0")
-    server = Server(("127.0.0.1", port), Anfrage)
+        server = binde_server(ports)
+    except OSError as e:
+        log("kein Port frei: %s" % e)
+        return 1
+    port = server.server_address[1]
+    fest = port != 0 and (port == STANDARD_PORT or port_text not in ("", "0"))
+    if os.environ.get("JARVIS_PROFIL") or fest:
+        profil, temporaer = profil_ordner(), False
+    else:
+        profil, temporaer = None, True
+    kanal = Kanal(token, fenster=os.environ.get("JARVIS_FENSTER", "1") != "0", profil=profil,
+                  profil_temporaer=temporaer, vollbild=os.environ.get("JARVIS_VOLLBILD", "1") != "0")
     server.kanal = kanal
-    kanal.port = server.server_address[1]
+    kanal.port = port
+    # Beenden über Signal soll aufräumen (Fenster zu). Strg+C im Terminal gilt
+    # Claude Code, nicht dem Kanal: Er endet, wenn Claude Code stdin schließt.
+    signal.signal(signal.SIGTERM, _beenden)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, _beenden)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     threading.Thread(target=server.serve_forever, name="http", daemon=True).start()
-    log("Fenster unter http://127.0.0.1:%d/" % kanal.port)
+    log("Fenster unter http://127.0.0.1:%d/" % port)
     try:
         kanal.lauf(sys.stdin.buffer)
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         kanal.ende.set()
+        kanal.fenster_schliessen()
         server.shutdown()
     return 0
 

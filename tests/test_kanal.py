@@ -204,11 +204,11 @@ class Fenster(MitKanal):
             stand = lies_ereignis(strom, "stand")
             self.assertEqual([e["text"] for e in stand["verlauf"]], ["Vorher"])
             ergebnis = self.k.anfrage(11, "tools/call", {"name": "reply", "arguments": {
-                "text": "Erledigt.", "details": "# Liste\n- eins", "weiter": True}})["result"]
+                "text": "Erledigt.", "details": "# Liste\n- eins", "titel": "Liste", "weiter": True}})["result"]
             self.assertEqual(ergebnis["content"][0]["text"], "Im Fenster angezeigt.")
             ereignis = lies_ereignis(strom, "antwort")
-            self.assertEqual((ereignis["text"], ereignis["details"], ereignis["weiter"]),
-                             ("Erledigt.", "# Liste\n- eins", True))
+            self.assertEqual((ereignis["text"], ereignis["details"], ereignis["titel"], ereignis["weiter"]),
+                             ("Erledigt.", "# Liste\n- eins", "Liste", True))
         finally:
             conn.close()
 
@@ -251,18 +251,78 @@ class FensterBefehl(unittest.TestCase):
     def setUp(self):
         self.m = lade_modul()
 
-    def test_mac_mit_chrome_als_app_fenster(self):
-        befehl = self.m.fenster_befehl("http://127.0.0.1:1/#t", plattform="darwin", gibt_es=lambda p: True)
-        self.assertEqual(befehl, ["open", "-na", "Google Chrome", "--args", "--app=http://127.0.0.1:1/#t"])
+    def test_mac_mit_chrome_eigenes_profil_und_vollbild(self):
+        befehl = self.m.fenster_befehl("http://127.0.0.1:1/#t", plattform="darwin", gibt_es=lambda p: True,
+                                       profil="/p/Fenster")
+        self.assertEqual(befehl, ["open", "-na", "Google Chrome", "--args", "--user-data-dir=/p/Fenster",
+                                  "--no-first-run", "--no-default-browser-check",
+                                  "--autoplay-policy=no-user-gesture-required", "--start-fullscreen",
+                                  "--app=http://127.0.0.1:1/#t"])
+        ohne = self.m.fenster_befehl("http://x/", plattform="darwin", gibt_es=lambda p: True, vollbild=False)
+        self.assertNotIn("--start-fullscreen", ohne)
+        self.assertFalse(any(s.startswith("--user-data-dir=") for s in ohne))
 
     def test_mac_ohne_chrome_im_standard_browser(self):
-        befehl = self.m.fenster_befehl("http://x/", plattform="darwin", gibt_es=lambda p: False)
+        befehl = self.m.fenster_befehl("http://x/", plattform="darwin", gibt_es=lambda p: False, profil="/p")
         self.assertEqual(befehl, ["open", "http://x/"])
 
     def test_linux(self):
-        self.assertEqual(self.m.fenster_befehl("http://x/", plattform="linux", finde=lambda n: "/usr/bin/xdg-open"),
-                         ["/usr/bin/xdg-open", "http://x/"])
+        chromium = self.m.fenster_befehl("http://x/", plattform="linux", profil="/p",
+                                         finde=lambda n: "/usr/bin/chromium" if n == "chromium" else None)
+        self.assertEqual(chromium[0], "/usr/bin/chromium")
+        self.assertEqual(chromium[-1], "--app=http://x/")
+        self.assertIn("--user-data-dir=/p", chromium)
+        xdg = self.m.fenster_befehl("http://x/", plattform="linux",
+                                    finde=lambda n: "/usr/bin/xdg-open" if n == "xdg-open" else None)
+        self.assertEqual(xdg, ["/usr/bin/xdg-open", "http://x/"])
         self.assertIsNone(self.m.fenster_befehl("http://x/", plattform="linux", finde=lambda n: None))
+
+    def test_profil_ordner(self):
+        mac = self.m.profil_ordner("darwin", {})
+        self.assertTrue(mac.endswith(os.path.join("Library", "Application Support", "KI-OS", "Fenster")), mac)
+        self.assertEqual(self.m.profil_ordner("linux", {"XDG_DATA_HOME": "/x"}), os.path.join("/x", "ki-os", "fenster"))
+        self.assertEqual(self.m.profil_ordner("linux", {"JARVIS_PROFIL": "/eigen"}), "/eigen")
+
+    def test_findet_nur_eigene_chrome_hauptprozesse(self):
+        profil = "/Users/a/Library/Application Support/KI-OS/Fenster"
+        ps = "\n".join([
+            "  101 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=%s "
+            "--no-first-run --app=http://127.0.0.1:5278/#t" % profil,
+            "  102 /Applications/Google Chrome.app/Contents/Frameworks/Helper --type=renderer --user-data-dir=%s" % profil,
+            "  103 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=%s-2 --app=x" % profil,
+            "  104 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "  105 /bin/zsh -c echo --user-data-dir=%s" % profil,
+            "  106 open -na Google Chrome --args --user-data-dir=%s --app=x" % profil,
+            "  107 /usr/lib/chromium/chromium --user-data-dir=%s --app=x" % profil,
+        ])
+        self.assertEqual(self.m.chrome_hauptprozesse(profil, ps), [101, 107])
+        self.assertEqual(self.m.chrome_hauptprozesse("/anderes", ps), [])
+
+
+class Start(unittest.TestCase):
+    def test_belegter_port_weicht_aus(self):
+        m = lade_modul()
+        belegt = m.binde_server([0])
+        try:
+            port = belegt.server_address[1]
+            server = m.binde_server([port, 0])
+            try:
+                self.assertNotEqual(server.server_address[1], port)
+                self.assertEqual(server.server_address[0], "127.0.0.1")
+            finally:
+                server.server_close()
+        finally:
+            belegt.server_close()
+
+    def test_sigterm_beendet_sauber(self):
+        k = KanalProzess()
+        try:
+            k.p.terminate()
+            self.assertEqual(k.p.wait(timeout=5), 0)
+        finally:
+            k.p.stdin.close()
+            k.p.stdout.close()
+            k.p.stderr.close()
 
 
 if __name__ == "__main__":
