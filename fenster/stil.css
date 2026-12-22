@@ -184,6 +184,7 @@ svg {
 .symbol[aria-pressed="false"] .wenn-an { display: none; }
 #ton[aria-pressed="false"] { color: var(--rot); }
 .symbol .voll { fill: currentColor; stroke: none; }
+#wachwort[aria-pressed="true"] { color: var(--akzent); filter: drop-shadow(0 0 0.35rem var(--leuchten)); }
 
 /* Bühne: Mitte mit Gehirn und Sprechblasen, daneben die Seite ---------------- */
 

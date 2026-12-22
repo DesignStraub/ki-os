@@ -3,7 +3,7 @@
 import { Orb, Meer } from "./orb.js";
 import { Verlauf } from "./verlauf.js";
 import { Seite, titelAus } from "./seite.js";
-import { Vorleser, Ohr } from "./sprache.js";
+import { Vorleser, Ohr, Wachwort } from "./sprache.js";
 
 const $ = (id) => document.getElementById(id);
 const STATUS = {
@@ -14,6 +14,7 @@ const STATUS = {
   braucht: "Ich brauche deine Freigabe",
 };
 const HINWEIS = $("hinweis").textContent;
+const HINWEIS_WACH = "Sag „Hey Jarvis“ · Enter sendet · Esc stoppt";
 const MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 
 const token = holeToken();
@@ -26,6 +27,7 @@ let denkt = false; // Nachricht gesendet, Antwort steht aus
 let denktSeit = 0;
 let hinweisUhr = 0;
 let vorText = ""; // was schon im Feld stand, bevor das Mikrofon anging
+let nachDemLaden = null; // was nach dem Laden des Sprachpakets weitergeht
 
 const mitVorText = (text) => (vorText ? vorText + " " : "") + text;
 
@@ -61,10 +63,42 @@ const ohr = new Ohr({
     $("mikro").setAttribute("aria-pressed", String(an));
     $("mikro").title = an ? "Fertig gesprochen (Esc bricht ab)" : "Sprechen";
     $("text").placeholder = an ? "Ich höre zu …" : "Frag Jarvis …";
+    if (!an) wachwort.fortsetzen(); // Diktat vorbei: wieder auf „Hey Jarvis“ hören
     setzeZustand();
   },
   beiHinweis: zeigeHinweis,
-  beiRueckfrage: frageSprachpaket,
+  beiRueckfrage: () => {
+    nachDemLaden = null;
+    frageSprachpaket();
+  },
+});
+const wachwort = new Wachwort({
+  sprichtGerade: () => vorleser.spricht,
+  beiWach: () => {
+    vorleser.stopp(); // „Hey Jarvis“ unterbricht auch das Vorlesen
+    versteckeRueckfrage();
+    vorText = $("text").value.trim();
+    orb.stoss(0.6);
+  },
+  beiText: (text) => {
+    $("text").value = text ? mitVorText(text) : vorText;
+    passeHoeheAn();
+    if (text) orb.stoss(0.25);
+  },
+  beiBefehl: (text) => {
+    $("text").value = mitVorText(text);
+    $("eingabe").requestSubmit();
+  },
+  beiZustand: () => {
+    $("text").placeholder = ohr.aktiv || wachwort.wach ? "Ich höre zu …" : "Frag Jarvis …";
+    zeigeWachwort();
+    setzeZustand();
+  },
+  beiHinweis: zeigeHinweis,
+  beiRueckfrage: () => {
+    nachDemLaden = schalteWachwortEin; // nach dem Laden gleich weiter
+    frageSprachpaket();
+  },
 });
 
 function holeToken() {
@@ -89,7 +123,7 @@ function koepfe(json) {
 function setzeZustand() {
   let z = "wartet";
   if (freigaben.size) z = "braucht";
-  else if (ohr.aktiv) z = "hoert";
+  else if (ohr.aktiv || wachwort.wach) z = "hoert";
   else if (vorleser.spricht) z = "spricht";
   else if (denkt) z = "denkt";
   else if (document.activeElement === $("text") && $("text").value.trim()) z = "hoert";
@@ -123,6 +157,10 @@ function zeigeVerbindung(art, text) {
   $("verbindung").textContent = text;
 }
 
+function grundHinweis() {
+  return wachwort.an ? HINWEIS_WACH : HINWEIS;
+}
+
 function zeigeHinweis(text, bleibt) {
   const h = $("hinweis");
   h.textContent = text;
@@ -130,7 +168,7 @@ function zeigeHinweis(text, bleibt) {
   clearTimeout(hinweisUhr);
   if (!bleibt) {
     hinweisUhr = setTimeout(() => {
-      h.textContent = HINWEIS;
+      h.textContent = grundHinweis();
       delete h.dataset.art;
     }, 7000);
   }
@@ -302,6 +340,7 @@ async function senden(e) {
   const text = feld.value.trim();
   if (!text) return;
   if (ohr.aktiv) ohr.abbrechen();
+  wachwort.verwerfen();
   vorleser.stopp();
   const id = crypto.randomUUID();
   bekannt.add(id);
@@ -339,6 +378,14 @@ function frageSprachpaket() {
 
 function versteckeRueckfrage() {
   $("rueckfrage").hidden = true;
+}
+
+function zeigeWachwort() {
+  const k = $("wachwort");
+  k.setAttribute("aria-pressed", String(wachwort.an));
+  k.title = wachwort.an ? "„Hey Jarvis“ ausschalten" : "„Hey Jarvis“ einschalten";
+  const h = $("hinweis");
+  if (!h.dataset.art) h.textContent = grundHinweis();
 }
 
 function zeigeTon() {
@@ -387,13 +434,14 @@ $("text").addEventListener("keydown", (e) => {
 });
 $("text").addEventListener("input", () => {
   if (ohr.aktiv) ohr.abbrechen(); // selbst tippen geht vor
+  if (wachwort.wach) wachwort.verwerfen();
   passeHoeheAn();
   orb.stoss(0.15);
   setzeZustand();
 });
 $("text").addEventListener("focus", setzeZustand);
 $("text").addEventListener("blur", setzeZustand);
-$("mikro").addEventListener("click", () => {
+$("mikro").addEventListener("click", async () => {
   if (ohr.aktiv) {
     ohr.stopp();
     return;
@@ -401,13 +449,35 @@ $("mikro").addEventListener("click", () => {
   versteckeRueckfrage();
   vorleser.stopp(); // Jarvis soll sich nicht selbst zuhören
   vorText = $("text").value.trim();
-  ohr.start();
+  wachwort.pausieren(); // das Diktat bekommt das Mikrofon für sich
+  await ohr.start();
+  if (!ohr.aktiv) wachwort.fortsetzen();
 });
-$("rueckfrage-ja").addEventListener("click", () => {
+$("rueckfrage-ja").addEventListener("click", async () => {
   versteckeRueckfrage();
-  ohr.laden();
+  const weiter = nachDemLaden;
+  nachDemLaden = null;
+  if ((await ohr.laden()) && weiter) weiter();
 });
-$("rueckfrage-nein").addEventListener("click", versteckeRueckfrage);
+$("rueckfrage-nein").addEventListener("click", () => {
+  nachDemLaden = null;
+  versteckeRueckfrage();
+});
+async function schalteWachwortEin() {
+  if (await wachwort.einschalten(true)) {
+    localStorage.setItem("jarvis-wachwort", "an");
+    zeigeHinweis("„Hey Jarvis“ ist an. Jarvis hört mit, alles bleibt auf diesem Rechner.");
+  }
+}
+
+$("wachwort").addEventListener("click", () => {
+  if (wachwort.an) {
+    wachwort.ausschalten();
+    localStorage.setItem("jarvis-wachwort", "aus");
+  } else {
+    schalteWachwortEin();
+  }
+});
 $("orb").addEventListener("click", () => vorleser.stopp());
 $("ton").addEventListener("click", () => {
   vorleser.an = !vorleser.an;
@@ -430,6 +500,10 @@ document.addEventListener("keydown", (e) => {
     ohr.abbrechen();
     $("text").value = vorText; // Diktat verwerfen, Getipptes behalten
     passeHoeheAn();
+  } else if (wachwort.wach) {
+    wachwort.verwerfen();
+    $("text").value = vorText;
+    passeHoeheAn();
   } else if (vorleser.spricht) vorleser.stopp();
   else if (!$("rueckfrage").hidden) versteckeRueckfrage();
   else if (seite.offen) seite.schliessen();
@@ -440,6 +514,8 @@ setInterval(() => {
 
 zeigeTon();
 zeigeVollbild();
+zeigeWachwort();
 setzeZustand();
+if (localStorage.getItem("jarvis-wachwort") === "an") wachwort.einschalten(false);
 $("text").focus();
 verbinden();

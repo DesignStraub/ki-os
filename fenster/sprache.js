@@ -122,6 +122,28 @@ export class Vorleser {
 
 // --- Zuhören ----------------------------------------------------------------------
 
+const optionenFuer = (sprache) => ({ langs: [sprache], processLocally: true });
+
+// Ist die Spracherkennung auf dem Gerät bereit? Ergebnis: "bereit", "laden" (Sprachpaket
+// fehlt, der Nutzer muss zustimmen), "klick" (Chrome braucht erst einen Klick ins Fenster)
+// oder "nein" (geht für diese Sprache nicht).
+async function pruefeErkennung(SR, sprache, ausKlick) {
+  const optionen = optionenFuer(sprache);
+  const stand = await SR.available(optionen);
+  if (stand === "unavailable") return "nein";
+  if (stand === "available") return "bereit";
+  // Chrome sagt aus Datenschutzgründen erst nach install(), ob ein Paket schon da ist.
+  if (localStorage.getItem(PAKET) !== sprache) return "laden";
+  if (await SR.install(optionen).catch(() => false)) return "bereit";
+  if (!ausKlick) return "klick"; // ohne Klick darf install() scheitern, das Paket ist trotzdem da
+  localStorage.removeItem(PAKET);
+  return "laden";
+}
+
+function erkennungMoeglich(SR) {
+  return !!(SR && SR.available && "processLocally" in SR.prototype);
+}
+
 export class Ohr {
   constructor({ beiText, beiFertig, beiZustand, beiHinweis, beiRueckfrage }) {
     this.beiText = beiText;
@@ -140,32 +162,26 @@ export class Ohr {
   }
 
   get optionen() {
-    return { langs: [this.sprache], processLocally: true };
+    return optionenFuer(this.sprache);
   }
 
   // Nur aus einem Klick heraus aufrufen: Ein Sprachpaket darf Chrome nur dann laden.
   async start() {
     if (this.aktiv || this.startet) return;
-    if (!this.SR || !this.SR.available || !("processLocally" in this.SR.prototype)) {
+    if (!erkennungMoeglich(this.SR)) {
       this.beiHinweis("Spracheingabe auf dem Gerät kann dieser Browser nicht. Diktieren geht mit der Diktat-Taste des Macs.");
       return;
     }
     this.startet = true;
     try {
-      const stand = await this.SR.available(this.optionen);
-      if (stand === "unavailable") {
+      const stand = await pruefeErkennung(this.SR, this.sprache, true);
+      if (stand === "nein") {
         this.beiHinweis("Für " + this.sprache + " gibt es hier keine Spracheingabe auf dem Gerät.");
         return;
       }
-      if (stand !== "available") {
-        // Chrome sagt aus Datenschutzgründen erst nach install(), ob ein Paket schon da ist.
-        const schonGeladen = localStorage.getItem(PAKET) === this.sprache;
-        const bereit = schonGeladen && await this.SR.install(this.optionen).catch(() => false);
-        if (!bereit) {
-          localStorage.removeItem(PAKET);
-          this.beiRueckfrage();
-          return;
-        }
+      if (stand !== "bereit") {
+        this.beiRueckfrage();
+        return;
       }
       this._los();
     } catch (e) {
@@ -190,6 +206,7 @@ export class Ohr {
     } else {
       this.beiHinweis("Das Sprachpaket ließ sich nicht laden.");
     }
+    return ok;
   }
 
   stopp() {
@@ -248,5 +265,264 @@ export class Ohr {
       this.beiZustand(false);
       this.beiHinweis("Das Mikrofon ließ sich nicht starten.");
     }
+  }
+}
+
+// --- Wachwort „Hey Jarvis“ ------------------------------------------------------------
+
+// So kann die Erkennung „Jarvis“ schreiben; davor oft ein Gruß, manchmal fehlt er.
+const NAME = "(?:jarvis|jarwis|javis|jervis|jarves|charvis|dschawis|dschavis|tschawis|tschavis)";
+const GRUSS = "(?:hey|hei|hej|he|ey|hallo|okay|ok)";
+const TRENN = "[\\s,.!?;:]+";
+const ENDE = "(?=[\\s,.!?;:]|$)";
+const AM_ANFANG = new RegExp("^[\\s,.!?;:]*(?:" + GRUSS + TRENN + ")?" + NAME + ENDE, "iu");
+const MIT_GRUSS = new RegExp("(?:^|[\\s,.!?;:])" + GRUSS + TRENN + NAME + ENDE, "iu");
+
+// Gibt zurück, was nach dem Weckruf kam ("" wenn nichts), oder null ohne Weckruf.
+// nurMitGruss: Während Jarvis selbst spricht, zählt nur „Hey Jarvis“, nicht „Jarvis“ allein.
+export function findeWeckruf(text, nurMitGruss = false) {
+  const m = (!nurMitGruss && AM_ANFANG.exec(text)) || MIT_GRUSS.exec(text);
+  if (!m) return null;
+  return gross(text.slice(m.index + m[0].length).replace(/^[\s,.!?;:]+/, "").trim());
+}
+
+const gross = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : "");
+
+// Hört auf dem Gerät dauerhaft mit, bis „Hey Jarvis“ fällt. Was danach kommt (im selben
+// Satz oder im nächsten), ist der Auftrag. Nichts davon verlässt den Rechner.
+export class Wachwort {
+  constructor({ sprichtGerade, beiWach, beiText, beiBefehl, beiZustand, beiHinweis, beiRueckfrage }) {
+    this.sprichtGerade = sprichtGerade;
+    this.beiWach = beiWach;
+    this.beiText = beiText;
+    this.beiBefehl = beiBefehl;
+    this.beiZustand = beiZustand;
+    this.beiHinweis = beiHinweis;
+    this.beiRueckfrage = beiRueckfrage;
+    this.SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    this.sprache = sprachcode();
+    this.an = false; // vom Nutzer eingeschaltet
+    this.wach = false; // Weckruf gehört, nimmt den Auftrag auf
+    this.pause = false; // das Mikrofon gehört gerade dem Diktat über den Knopf
+    this.erkennung = null;
+    this.ausKlick = false;
+    this.mitPhrasen = true;
+    this.fehlschlaege = 0;
+    this.neustartUhr = 0;
+    this.wachUhr = 0;
+    this.wachStueck = -1;
+    this.gesehenBis = -1; // höchstes Stück dieser Sitzung
+    this.ignoriereBis = -1; // verworfene Stücke nicht noch einmal als Weckruf nehmen
+    this.klickWartet = null;
+    this.startet = null;
+  }
+
+  // ausKlick: Der Nutzer hat gerade geklickt; nur dann darf die Frage nach dem Sprachpaket kommen.
+  einschalten(ausKlick) {
+    if (this.an) return Promise.resolve(true);
+    if (!this.startet) {
+      this.startet = this._einschalten(ausKlick).finally(() => {
+        this.startet = null;
+      });
+    }
+    return this.startet;
+  }
+
+  async _einschalten(ausKlick) {
+    if (!erkennungMoeglich(this.SR)) {
+      this.beiHinweis("„Hey Jarvis“ braucht die Spracherkennung auf dem Gerät, die kann dieser Browser nicht.");
+      return false;
+    }
+    let stand;
+    try {
+      stand = await pruefeErkennung(this.SR, this.sprache, ausKlick);
+    } catch (e) {
+      stand = "fehler";
+    }
+    if (stand === "laden" && ausKlick) {
+      this.beiRueckfrage();
+      return false;
+    }
+    if (stand === "laden" || stand === "klick") {
+      this._beimNaechstenKlick();
+      return false;
+    }
+    if (stand !== "bereit") {
+      this.beiHinweis(stand === "nein" ? "Für " + this.sprache + " gibt es hier keine Spracherkennung auf dem Gerät." : "„Hey Jarvis“ ließ sich nicht starten.");
+      return false;
+    }
+    this.an = true;
+    this.ausKlick = ausKlick;
+    this.fehlschlaege = 0;
+    this.beiZustand();
+    this._los();
+    return true;
+  }
+
+  ausschalten() {
+    this.an = false;
+    this._schlafen();
+    clearTimeout(this.neustartUhr);
+    if (this.erkennung) this.erkennung.abort();
+    this.beiZustand();
+  }
+
+  // Solange das Diktat über den Mikrofon-Knopf läuft, hat es das Mikrofon für sich.
+  pausieren() {
+    this.pause = true;
+    this._schlafen();
+    clearTimeout(this.neustartUhr);
+    if (this.erkennung) this.erkennung.abort();
+  }
+
+  fortsetzen() {
+    this.pause = false;
+    if (this.an && !this.erkennung) this._spaeter(300);
+  }
+
+  // Weckruf verwerfen (Esc oder selbst getippt)
+  verwerfen() {
+    if (this.wach) this.ignoriereBis = this.gesehenBis;
+    this._schlafen();
+  }
+
+  _schlafen() {
+    clearTimeout(this.wachUhr);
+    if (!this.wach) return;
+    this.wach = false;
+    this.beiZustand();
+  }
+
+  _beimNaechstenKlick() {
+    if (this.klickWartet) return;
+    this.beiHinweis("Tippe einmal ins Fenster, dann hört Jarvis auf „Hey Jarvis“.", true);
+    this.klickWartet = () => {
+      document.removeEventListener("click", this.klickWartet, true);
+      document.removeEventListener("keydown", this.klickWartet, true);
+      this.klickWartet = null;
+      this.einschalten(true);
+    };
+    document.addEventListener("click", this.klickWartet, true);
+    document.addEventListener("keydown", this.klickWartet, true);
+  }
+
+  _spaeter(ms) {
+    clearTimeout(this.neustartUhr);
+    this.neustartUhr = setTimeout(() => {
+      if (this.an && !this.pause && !this.erkennung) this._los();
+    }, ms);
+  }
+
+  _los() {
+    const r = new this.SR();
+    r.lang = this.sprache;
+    r.processLocally = true;
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    if (this.mitPhrasen && window.SpeechRecognitionPhrase && "phrases" in r) {
+      try {
+        r.phrases = [new SpeechRecognitionPhrase("Hey Jarvis", 4), new SpeechRecognitionPhrase("Jarvis", 2)];
+      } catch (e) {
+        // dann eben ohne Hilfe beim Namen
+      }
+    }
+    let fehler = null;
+    let gehoert = false;
+    const beginn = Date.now();
+    this.wachStueck = -1; // neue Sitzung: Stücke zählen wieder ab 0
+    this.gesehenBis = -1;
+    this.ignoriereBis = -1;
+    r.onresult = (e) => {
+      gehoert = true;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        this._hoere(i, e.results[i][0].transcript, e.results[i].isFinal);
+      }
+    };
+    r.onerror = (e) => {
+      fehler = e.error;
+    };
+    r.onend = () => {
+      if (this.erkennung === r) this.erkennung = null;
+      if (!this.an || this.pause) return;
+      if (fehler === "phrases-not-supported") {
+        this.mitPhrasen = false;
+        this._spaeter(100);
+        return;
+      }
+      if (fehler === "not-allowed" && !this.ausKlick) {
+        // Chrome will vielleicht erst einen Klick sehen
+        this.an = false;
+        this._schlafen();
+        this.beiZustand();
+        this._beimNaechstenKlick();
+        return;
+      }
+      if (fehler === "not-allowed" || fehler === "audio-capture" || fehler === "service-not-allowed" || fehler === "language-not-supported") {
+        this.an = false;
+        this._schlafen();
+        this.beiZustand();
+        this.beiHinweis(fehler === "not-allowed" || fehler === "audio-capture"
+          ? "„Hey Jarvis“ darf das Mikrofon nicht nutzen. Erlauben in Chrome und in den Systemeinstellungen unter Datenschutz › Mikrofon."
+          : "„Hey Jarvis“ ist aus: Die Spracherkennung auf dem Gerät ist nicht bereit.");
+        return;
+      }
+      // Läuft dauerhaft: nach jedem Ende neu starten, aber nicht im Kreis, wenn es sofort wieder endet.
+      if (!gehoert && Date.now() - beginn < 1500) this.fehlschlaege++;
+      else this.fehlschlaege = 0;
+      this._spaeter(this.fehlschlaege ? Math.min(30000, 1000 * 2 ** (this.fehlschlaege - 1)) : 250);
+    };
+    this.erkennung = r;
+    try {
+      r.start();
+    } catch (e) {
+      this.erkennung = null;
+      this.fehlschlaege++;
+      this._spaeter(Math.min(30000, 1000 * 2 ** (this.fehlschlaege - 1)));
+    }
+  }
+
+  _hoere(i, text, fest) {
+    this.gesehenBis = Math.max(this.gesehenBis, i);
+    if (i <= this.ignoriereBis) return;
+    if (!this.wach) {
+      if (findeWeckruf(text, this.sprichtGerade()) === null) return;
+      this.wach = true;
+      this.wachStueck = i;
+      this.beiWach();
+      this.beiZustand();
+    }
+    let auftrag;
+    if (i === this.wachStueck) {
+      const rest = findeWeckruf(text, false);
+      if (rest === null) {
+        // Die Erkennung hat sich umentschieden: doch kein Weckruf
+        if (fest) {
+          this._schlafen();
+          this.beiText("");
+        }
+        return;
+      }
+      auftrag = rest;
+    } else if (i > this.wachStueck) {
+      auftrag = gross(text.trim());
+    } else {
+      return;
+    }
+    this.beiText(auftrag);
+    clearTimeout(this.wachUhr);
+    if (fest && auftrag.length > 1) {
+      this._schlafen();
+      this.beiBefehl(auftrag);
+      return;
+    }
+    // Nach „Hey Jarvis“ allein auf den Auftrag warten, aber nicht ewig
+    this.wachUhr = setTimeout(() => {
+      if (!this.wach) return;
+      this.ignoriereBis = this.gesehenBis;
+      this._schlafen();
+      this.beiText("");
+      this.beiHinweis("Ich habe nichts gehört.");
+    }, 8000);
   }
 }
