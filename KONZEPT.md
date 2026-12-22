@@ -17,12 +17,12 @@ Das Projekt ist komplett Open Source (GPL-3.0, wie One Humanity OS). Claude Code
 
 ## Bausteine
 
-| Baustein | Aufgabe | In 0.1 |
+| Baustein | Aufgabe | Ab |
 |---|---|---|
-| Gehirn | Claude Code mit dem eigenen Abo | ja |
-| Kanal | eigener Channel: Nachrichten rein, Antworten raus, Freigaben ins Fenster | ja |
-| Gesicht | Fenster mit Animation (wartet, hört zu, denkt, spricht, braucht dich) und Fläche für Ausführliches | ja |
-| Ohren und Mund | lokal: erst Mac-Diktat und Mac-Stimme, später Whisper und eine eigene Stimme | Bordmittel |
+| Gehirn | Claude Code mit dem eigenen Abo | 0.1 |
+| Kanal | eigener Channel: Nachrichten rein, Antworten raus, Freigaben ins Fenster | 0.1 |
+| Gesicht | Vollbild-Fenster mit Animation (wartet, hört zu, denkt, spricht, braucht dich), Sprechblasen und eine Seite für Ausführliches | 0.2 |
+| Ohren und Mund | auf dem Gerät: Spracherkennung und Stimmen über Chrome, später vielleicht Whisper und eine eigene Stimme | 0.2 |
 | Kern | Vorgänge (Sitzung plus Ordner), Bestätigung vor Aktionen nach außen | später |
 | Hände | Werkzeuge von Claude Code, MCP-Server, Befehle wie `lp` | später |
 
@@ -46,9 +46,19 @@ Das Projekt ist komplett Open Source (GPL-3.0, wie One Humanity OS). Claude Code
 - Tippen oder Mac-Diktat. Die Antwort steht im Fenster und wird vorgelesen. Freigaben mit Erlauben und Ablehnen.
 - Eine Sitzung, nichts geht nach außen.
 - Fertig, wenn der Nutzer im Fenster etwas fragt, die Antwort hört und eine Freigabe erteilt.
+- Stand 22.12.: Frage aus dem Fenster kam in Claude Code an, Claude antwortete über das Fenster (live getestet). Hören und eine echte Freigabe stehen noch aus.
+
+## Schritt 0.2: Vollbild-App (vom Nutzer gewünscht am 22.12.2026)
+
+- Vollbild in einem eigenen Chrome-Profil mit fester Adresse (127.0.0.1:5278), damit Mikrofon-Erlaubnis und Einstellungen bleiben. Schrift und Kugel wachsen mit dem Bildschirm, bis 4K.
+- Sprechblasen: Das Neueste steht im Fokus, Älteres und schon Gesprochenes klappt ein, ein Klick öffnet es wieder.
+- Ausführliches als eigene Seite neben dem Gespräch, so gesetzt, dass es möglichst auf eine Seite passt. Mehrere Dokumente als Reiter, Kopieren und Speichern.
+- Mikrofon-Taste mit Spracherkennung auf dem Gerät (`processLocally`). Das Sprachpaket lädt Chrome erst nach Rückfrage im Fenster.
+- Vorlesen mit Wort-Markierung, unterbrechbar per Mikrofon-Taste oder Esc. Anzeige, wie lange Claude schon nachdenkt.
+- Fertig, wenn der Nutzer am Mac per Sprache fragt, die Antwort hört und eine Freigabe erteilt.
 
 ## Danach (Ideen, nicht beschlossen)
 
-- 0.2: Sprechen per Taste mit Whisper, zwei Vorgänge, eine Bühne für Dokumente.
+- Zwei Vorgänge nebeneinander. Whisper, falls Chromes Erkennung auf dem Gerät nicht reicht.
 - Gerät: Debian 13 minimal, startet direkt in Jarvis, Claude Code aus Anthropics apt-Quelle, Basis aus One Humanity OS.
 - Vor einer Veröffentlichung ein eigener Name statt „Jarvis“ (Figur aus Iron Man). „Claude Code“ darf nicht im Namen stehen.

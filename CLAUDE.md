@@ -27,11 +27,13 @@ Sprach-Oberfläche „Jarvis“ für Claude Code: erst auf dem Mac, später als 
 - HTTP nur auf 127.0.0.1. Token pro Start (`secrets`, ≥ 128 Bit), Übergabe im URL-Fragment, Rückgabe im Header `X-Jarvis-Token`, Vergleich mit `secrets.compare_digest`. Host- und Origin-Header prüfen.
 - Fenster mit strenger CSP: kein Inline-Script, keine fremden Quellen. Text von Claude oder aus Freigaben nur als Text einsetzen (`textContent`), nie als HTML.
 - Vorlesen nur mit Stimmen, die auf dem Gerät laufen (`localService`).
+- Spracheingabe nur auf dem Gerät (`processLocally`), nie über einen Server. Sprachpakete lädt Chrome erst, wenn der Nutzer im Fenster zugestimmt hat.
 - stdout des Kanals gehört allein dem MCP-Protokoll; Meldungen gehen nach stderr. Kindprozesse bekommen nie dieses stdout.
 - Kein `shell=True`, Argumente immer als Liste.
 
 ## Befehle
 ```
 ./jarvis                                   # Claude Code mit Jarvis-Fenster starten (im Ordner, in dem Claude arbeiten soll)
+./jarvis -c                                # dasselbe, letzte Unterhaltung fortsetzen
 python3 -m unittest discover -s tests -v   # Tests
 ```
